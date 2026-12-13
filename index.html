@@ -1,0 +1,5247 @@
+<!DOCTYPE html>
+<!--
+  Baseline · 每日消费基准线 v3.1.4（2026-12-13）
+  单文件应用：无需构建、无需服务器，数据本地优先（localStorage + 可选 Secret Gist 备份）。
+  相对 v2 的改动清单见同目录《修改说明.md》。
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Baseline · 每日消费基准线</title>
+
+  <!-- iOS 主屏幕元信息（已移除对不存在的 ./manifest.json 的引用） -->
+  <meta name="theme-color" content="#F4F6F8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Baseline">
+  <meta name="description" content="Baseline · 每日消费基准线：本地优先记账、三层支出性质、月度语义热力图。">
+
+  <!-- 首屏同步主题解析脚本：零闪白 + 动态更新 theme-color -->
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('baseline_theme_v1') || 'auto';
+        if (pref !== 'light' && pref !== 'dark' && pref !== 'auto') pref = 'auto';
+        var isDark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var resolved = isDark ? 'dark' : 'light';
+        document.documentElement.dataset.resolvedTheme = resolved;
+        var metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0D1117' : '#F4F6F8');
+      } catch (e) {
+        document.documentElement.dataset.resolvedTheme = 'light';
+      }
+    })();
+  </script>
+
+  <style>
+    /* =========================================
+       1. 设计系统与主题变量 (WCAG AA >= 4.5:1)
+       ========================================= */
+    :root {
+      color-scheme: light;
+      --bg-page: #F4F6F8;
+      --bg-card: #FFFFFF;
+      --bg-subtle: #EAEFF4;
+      --bg-input: #F8FAFC;
+      --text-main: #0F172A;
+      --text-muted: #475569;   /* ~7.5:1 on white */
+      --text-light: #525C68;   /* ~6.3:1 on white, ~5.8:1 on page */
+      --border: #DCE3EC;
+      --border-strong: #CBD5E1;
+
+      --primary: #0F172A;
+      --primary-text: #FFFFFF;
+      --primary-hover: #1E293B;
+      --focus-ring: #2563EB;
+
+      /* 三层支出性质语义色 */
+      --tier-necessary: #1D4ED8;
+      --tier-necessary-bg: rgba(29, 78, 216, 0.10);
+      --tier-necessary-border: rgba(29, 78, 216, 0.35);
+
+      --tier-optimizable: #B45309;
+      --tier-optimizable-bg: rgba(180, 83, 9, 0.11);
+      --tier-optimizable-border: rgba(180, 83, 9, 0.35);
+
+      --tier-unnecessary: #BE123C;
+      --tier-unnecessary-bg: rgba(190, 18, 60, 0.10);
+      --tier-unnecessary-border: rgba(190, 18, 60, 0.35);
+
+      /* 热力图五档语义色 */
+      --hm-nospend: #047857;
+      --hm-nospend-text: #FFFFFF;
+      --hm-nospend-soft: rgba(4, 120, 87, 0.10);
+
+      --hm-good: #A7F3D0;
+      --hm-good-text: #064E3B;
+
+      --hm-warn: #FDE68A;
+      --hm-warn-text: #78350F;
+
+      --hm-danger: #E11D48;
+      --hm-danger-text: #FFFFFF;
+
+      --hm-empty: #E2E8F0;
+      --hm-empty-text: #475569;
+      --hm-future: #F1F5F9;
+
+      /* 同步状态点颜色 */
+      --sync-idle: #64748B;
+      --sync-ok: #059669;
+      --sync-pending: #D97706;
+      --sync-busy: #2563EB;
+      --sync-err: #E11D48;
+
+      --radius-xl: 18px;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+      --shadow-float: 0 16px 36px rgba(15, 23, 42, 0.22);
+      --overlay-bg: rgba(15, 23, 42, 0.48);
+    }
+
+    /* 唯一暗黑主题变量块（由 head 同步脚本与系统监听统一驱动） */
+    :root[data-resolved-theme="dark"] {
+      color-scheme: dark;
+      --bg-page: #0D1117;
+      --bg-card: #161B26;
+      --bg-subtle: #1F2636;
+      --bg-input: #111620;
+      --text-main: #F1F5F9;
+      --text-muted: #A3B1C6;   /* ~7.8:1 on card */
+      --text-light: #94A3B8;   /* ~6.6:1 on card */
+      --border: #273142;
+      --border-strong: #3A475E;
+
+      --primary: #F1F5F9;
+      --primary-text: #0D1117;
+      --primary-hover: #E2E8F0;
+      --focus-ring: #60A5FA;
+
+      --tier-necessary: #60A5FA;
+      --tier-necessary-bg: rgba(96, 165, 250, 0.15);
+      --tier-necessary-border: rgba(96, 165, 250, 0.42);
+
+      --tier-optimizable: #FBBF24;
+      --tier-optimizable-bg: rgba(251, 191, 36, 0.15);
+      --tier-optimizable-border: rgba(251, 191, 36, 0.42);
+
+      --tier-unnecessary: #FB7185;
+      --tier-unnecessary-bg: rgba(251, 113, 133, 0.15);
+      --tier-unnecessary-border: rgba(251, 113, 133, 0.42);
+
+      --hm-nospend: #10B981;
+      --hm-nospend-text: #022C22;
+      --hm-nospend-soft: rgba(16, 185, 129, 0.15);
+
+      --hm-good: #065F46;
+      --hm-good-text: #D1FAE5;
+
+      --hm-warn: #92400E;
+      --hm-warn-text: #FEF3C7;
+
+      --hm-danger: #BE123C;
+      --hm-danger-text: #FFE4E6;
+
+      --hm-empty: #1E2636;
+      --hm-empty-text: #94A3B8;
+      --hm-future: #121721;
+
+      --sync-idle: #94A3B8;
+      --sync-ok: #10B981;
+      --sync-pending: #FBBF24;
+      --sync-busy: #60A5FA;
+      --sync-err: #FB7185;
+
+      --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.28);
+      --shadow-float: 0 20px 44px rgba(0, 0, 0, 0.58);
+      --overlay-bg: rgba(0, 0, 0, 0.72);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: calc(14px + env(safe-area-inset-top)) 14px calc(64px + env(safe-area-inset-bottom));
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* 弹窗打开时锁定背景滚动（避免 iOS 上滚动穿透） */
+    body.modal-open {
+      overflow: hidden;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    /* 全站表单控件 >= 16px，根治 iOS Safari 聚焦缩放 */
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 16px;
+    }
+
+    /* =========================================
+       2. 响应式容器与卡片
+       ========================================= */
+    .app-shell {
+      max-width: 540px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .main-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 900–1023px 保持单栏但放宽宽度，避免两栏各挤一半 */
+    @media (min-width: 900px) {
+      body { padding: 24px 24px 64px; }
+      .app-shell { max-width: 720px; }
+    }
+
+    @media (min-width: 1024px) {
+      .app-shell { max-width: 980px; }
+      .main-grid {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        align-items: start;
+        gap: 20px;
+      }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: var(--radius-xl);
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--border);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    /* =========================================
+       3. 顶部导航栏与云同步状态徽章
+       ========================================= */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 2px 4px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: var(--primary);
+      color: var(--primary-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .brand-text p {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn-pill {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .btn-pill:hover {
+      background: var(--bg-subtle);
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--sync-idle);
+      flex-shrink: 0;
+    }
+
+    .sync-dot.synced  { background: var(--sync-ok); }
+    .sync-dot.pending { background: var(--sync-pending); }
+    .sync-dot.offline { background: var(--sync-pending); }
+    .sync-dot.syncing { background: var(--sync-busy); animation: pulseDot 1s infinite ease-in-out; }
+    .sync-dot.error   { background: var(--sync-err); }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* =========================================
+       4. 顶部预算看板
+       ========================================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    /* 预算卡可点击：未设置/修改本月预算 */
+    .kpi-box-action {
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      color: inherit;
+    }
+    .kpi-box-action:hover { border-color: var(--border-strong); }
+    .kpi-box-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .status-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .status-pill.nospend { background: var(--hm-nospend-soft); color: var(--hm-nospend); }
+    .status-pill.good    { background: var(--hm-nospend-soft); color: var(--hm-nospend); }
+    .status-pill.warn    { background: var(--tier-optimizable-bg); color: var(--tier-optimizable); }
+    .status-pill.danger  { background: var(--tier-unnecessary-bg); color: var(--tier-unnecessary); }
+    .status-pill.empty   { background: var(--bg-subtle); color: var(--text-muted); }
+
+    .kpi-value {
+      font-size: clamp(14px, 4vw, 17px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-value.danger { color: var(--tier-unnecessary); }
+    .kpi-value.success { color: var(--hm-nospend); }
+
+    .progress-meta strong.over-budget { color: var(--tier-unnecessary); }
+
+    /* 窄屏下第一张卡独占一行，避免三列把状态胶囊挤成两行 */
+    @media (max-width: 400px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-box:first-child { grid-column: 1 / -1; }
+    }
+
+    .kpi-sub {
+      font-size: 11px;
+      color: var(--text-light);
+      font-weight: 500;
+    }
+
+    .fixed-sub-badge {
+      display: none;
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--tier-necessary);
+      background: var(--tier-necessary-bg);
+      padding: 2px 6px;
+      border-radius: 5px;
+      width: fit-content;
+    }
+
+    .fixed-sub-badge.visible {
+      display: inline-block;
+    }
+
+    .sub-badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .refund-sub-badge {
+      display: none;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--hm-nospend);
+      background: var(--hm-nospend-soft);
+      padding: 2px 6px;
+      border-radius: 5px;
+      width: fit-content;
+    }
+
+    .refund-sub-badge.visible {
+      display: inline-block;
+    }
+
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .progress-meta strong {
+      color: var(--text-main);
+      font-size: 13px;
+    }
+
+    /* 退款冲减提示单独占一行，避免把「月预算」挤到下一行、或在括号中间断行 */
+    .progress-refund-hint {
+      flex-basis: 100%;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--hm-nospend);
+    }
+    .progress-refund-hint:empty { display: none; }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 8px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    /* 时间进度参照线：本月已过天数比例，用来判断花超了还是花慢了 */
+    .progress-pace {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--text-main);
+      opacity: 0.45;
+      transform: translateX(-1px);
+      pointer-events: none;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--tier-necessary);
+      border-radius: 999px;
+      transition: width 0.3s ease, background-color 0.25s ease;
+    }
+
+    .progress-fill.warn { background: var(--tier-optimizable); }
+    .progress-fill.danger { background: var(--tier-unnecessary); }
+
+    /* =========================================
+       5. 极速记账区 (iOS >=16px + 运算符快捷键)
+       ========================================= */
+    .date-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-subtle);
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+
+    .date-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+
+    .date-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-text);
+      font-weight: 700;
+    }
+
+    .date-badge.past {
+      background: var(--tier-optimizable-bg);
+      color: var(--tier-optimizable);
+    }
+
+    .btn-today {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--tier-necessary);
+      background: var(--tier-necessary-bg);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .btn-today.hidden { display: none; }
+
+    .edit-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--tier-necessary-bg);
+      border: 1px solid var(--tier-necessary-border);
+      color: var(--tier-necessary);
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .edit-banner.visible { display: flex; }
+
+    .btn-cancel-edit {
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+
+    .amount-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .amount-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .currency-sign {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .amount-input {
+      width: 100%;
+      height: 48px;
+      padding: 10px 12px 10px 30px;
+      font-size: 18px;
+      font-weight: 800;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      color: var(--text-main);
+    }
+
+    .amount-input:focus {
+      border-color: var(--primary);
+      background: var(--bg-card);
+    }
+
+    .amount-input::placeholder {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-light);
+    }
+
+    .calc-preview {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--tier-necessary);
+      background: var(--tier-necessary-bg);
+      padding: 1px 7px;
+      border-radius: 6px;
+      display: none;
+      white-space: nowrap;
+    }
+
+    .calc-preview.visible { display: inline-block; }
+    .calc-preview.error {
+      color: var(--tier-unnecessary);
+      background: var(--tier-unnecessary-bg);
+    }
+
+    .op-btns {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .op-btn {
+      width: 40px;
+      height: 48px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1.5px solid var(--border);
+      color: var(--text-main);
+      font-size: 18px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .op-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-input);
+    }
+
+    /* 算式预览与错误提示共用输入框下方一行，不再占用输入框宽度 */
+    .amount-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 18px;
+      margin-bottom: 8px;
+    }
+
+    .amount-error-msg {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--tier-unnecessary);
+      text-align: right;
+      line-height: 1.4;
+    }
+
+    .section-micro-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 7px;
+      gap: 8px;
+    }
+
+    .combo-indicator {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .combo-indicator.necessary   { background: var(--tier-necessary-bg); color: var(--tier-necessary); }
+    .combo-indicator.optimizable { background: var(--tier-optimizable-bg); color: var(--tier-optimizable); }
+    .combo-indicator.unnecessary { background: var(--tier-unnecessary-bg); color: var(--tier-unnecessary); }
+
+    .tier-segment {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .tier-btn {
+      padding: 9px 6px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .tier-btn small {
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .tier-btn.active[data-nature="necessary"] {
+      background: var(--tier-necessary-bg);
+      border-color: var(--tier-necessary);
+      color: var(--tier-necessary);
+    }
+
+    .tier-btn.active[data-nature="optimizable"] {
+      background: var(--tier-optimizable-bg);
+      border-color: var(--tier-optimizable);
+      color: var(--tier-optimizable);
+    }
+
+    .tier-btn.active[data-nature="unnecessary"] {
+      background: var(--tier-unnecessary-bg);
+      border-color: var(--tier-unnecessary);
+      color: var(--tier-unnecessary);
+    }
+
+    .category-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 380px) {
+      .category-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .cat-chip {
+      padding: 7px 4px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1.5px solid var(--border);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .cat-chip .emoji { font-size: 15px; line-height: 1.2; }
+
+    .cat-chip.active {
+      background: var(--bg-card);
+      border-color: var(--primary);
+      color: var(--text-main);
+    }
+
+    .note-input {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 16px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      color: var(--text-main);
+      margin-bottom: 10px;
+    }
+
+    .note-input:focus {
+      border-color: var(--primary);
+      background: var(--bg-card);
+    }
+
+    .note-input::placeholder {
+      color: var(--text-light);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-row input {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--tier-necessary);
+      cursor: pointer;
+    }
+
+    .entry-actions {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-submit {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--primary);
+      color: var(--primary-text);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .btn-submit:hover { background: var(--primary-hover); }
+
+    .btn-nospend {
+      padding: 12px 10px;
+      border-radius: var(--radius-md);
+      border: 1.5px dashed var(--hm-nospend);
+      background: var(--hm-nospend-soft);
+      color: var(--hm-nospend);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .btn-nospend.checked {
+      background: var(--hm-nospend);
+      color: var(--hm-nospend-text);
+      border-style: solid;
+    }
+
+    /* =========================================
+       6. 月度语义热力图 (原生 button 无障碍)
+       ========================================= */
+    .month-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .month-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 6px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .month-btn:hover { background: var(--border); }
+
+    .month-label {
+      font-size: 13px;
+      font-weight: 700;
+      min-width: 76px;
+      text-align: center;
+    }
+
+    .weekdays-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-bottom: 6px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-light);
+    }
+
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+
+    .cal-slot-empty {
+      aspect-ratio: 1 / 1.04;
+    }
+
+    .cal-cell {
+      aspect-ratio: 1 / 1.04;
+      width: 100%;
+      border-radius: var(--radius-sm);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 2px;
+      position: relative;
+      border: 2px solid transparent;
+    }
+
+    .cal-cell:disabled {
+      background: var(--hm-future);
+      color: var(--text-light);
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .cal-cell:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+
+    .cal-cell.selected {
+      border-color: var(--primary);
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+      box-shadow: 0 0 0 2px var(--bg-card);
+      z-index: 2;
+    }
+
+    .cal-cell.lv-nospend { background: var(--hm-nospend); color: var(--hm-nospend-text); }
+    .cal-cell.lv-good    { background: var(--hm-good); color: var(--hm-good-text); }
+    .cal-cell.lv-warn    { background: var(--hm-warn); color: var(--hm-warn-text); }
+    .cal-cell.lv-danger  { background: var(--hm-danger); color: var(--hm-danger-text); }
+    .cal-cell.lv-empty   { background: var(--hm-empty); color: var(--hm-empty-text); }
+    .cal-cell.lv-neutral { background: var(--bg-subtle); color: var(--text-main); }
+
+    .cal-day {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .today-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .fixed-dot {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--tier-necessary);
+      box-shadow: 0 0 0 1px var(--bg-card);
+    }
+
+    .cal-amt {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .heatmap-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .heatmap-budget-note {
+      margin-top: 8px;
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--text-light);
+    }
+    .heatmap-budget-note.warn { color: var(--tier-optimizable); }
+
+    /* =========================================
+       7. 明细列表与月度复盘 Tabs
+       ========================================= */
+    .tabs-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--bg-subtle);
+      padding: 4px;
+      border-radius: var(--radius-md);
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      padding: 8px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: var(--text-main);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .expense-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .expense-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      gap: 10px;
+    }
+
+    .expense-item.is-refund {
+      border-left: 3.5px solid var(--hm-nospend);
+      background: var(--hm-nospend-soft);
+    }
+
+    .exp-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .exp-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+
+    .exp-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 2px;
+    }
+
+    .exp-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .tier-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .tier-badge.necessary   { background: var(--tier-necessary-bg); color: var(--tier-necessary); }
+    .tier-badge.optimizable { background: var(--tier-optimizable-bg); color: var(--tier-optimizable); }
+    .tier-badge.unnecessary { background: var(--tier-unnecessary-bg); color: var(--tier-unnecessary); }
+
+    .excluded-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .refund-badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--hm-nospend-soft);
+      color: var(--hm-nospend);
+      font-weight: 700;
+    }
+
+    .orig-link-btn {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--tier-necessary);
+      text-decoration: underline;
+      text-align: left;
+      width: fit-content;
+    }
+
+    .exp-note {
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .exp-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .exp-amount {
+      font-size: 15px;
+      font-weight: 800;
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .exp-amount.refund-amt {
+      color: var(--hm-nospend);
+    }
+
+    .item-act-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .item-act-btn:hover { background: var(--bg-subtle); color: var(--text-main); }
+    .item-act-btn.del:hover { background: var(--tier-unnecessary-bg); color: var(--tier-unnecessary); }
+    .item-act-btn.refund-act {
+      width: auto;
+      padding: 0 7px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--hm-nospend);
+      background: var(--hm-nospend-soft);
+    }
+    .item-act-btn.refund-act:hover {
+      background: var(--hm-nospend);
+      color: var(--hm-nospend-text);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 26px 16px;
+      color: var(--text-muted);
+      font-size: 13px;
+      background: var(--bg-input);
+      border-radius: var(--radius-md);
+      border: 1px dashed var(--border);
+    }
+
+    /* 月度复盘 */
+    .review-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 440px) {
+      .review-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .r-stat {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 9px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .r-stat span { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+    .r-stat strong { font-size: 14px; font-weight: 800; }
+
+    .review-refund-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      background: var(--hm-nospend-soft);
+      color: var(--hm-nospend);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .review-refund-banner.visible { display: flex; }
+
+    .stacked-bar {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      display: flex;
+      margin-bottom: 12px;
+    }
+
+    .stacked-seg {
+      height: 100%;
+      transition: width 0.3s ease;
+    }
+
+    .stacked-seg.necessary   { background: var(--tier-necessary); }
+    .stacked-seg.optimizable { background: var(--tier-optimizable); }
+    .stacked-seg.unnecessary { background: var(--tier-unnecessary); }
+
+    .tier-filter-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .tier-card {
+      text-align: left;
+      padding: 9px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1.5px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .tier-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .tier-card[data-filter="necessary"] .tier-card-head   { color: var(--tier-necessary); }
+    .tier-card[data-filter="optimizable"] .tier-card-head { color: var(--tier-optimizable); }
+    .tier-card[data-filter="unnecessary"] .tier-card-head { color: var(--tier-unnecessary); }
+
+    .tier-card.active[data-filter="necessary"]   { border-color: var(--tier-necessary); background: var(--tier-necessary-bg); }
+    .tier-card.active[data-filter="optimizable"] { border-color: var(--tier-optimizable); background: var(--tier-optimizable-bg); }
+    .tier-card.active[data-filter="unnecessary"] { border-color: var(--tier-unnecessary); background: var(--tier-unnecessary-bg); }
+
+    .tier-card-amt { font-size: 13px; font-weight: 800; color: var(--text-main); }
+    .tier-card-amt, .tier-card-sub { display: block; }
+    .tier-card-sub { font-size: 11px; color: var(--text-light); }
+
+    .filter-hint-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .btn-reset-filter {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--tier-necessary);
+      display: none;
+    }
+
+    .btn-reset-filter.visible { display: inline-block; }
+
+    .cat-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cat-bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .cat-bar-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+
+    .cat-bar-track {
+      height: 6px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .cat-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    /* =========================================
+       8. 底部数据管理、弹窗与云同步 UI
+       ========================================= */
+    .data-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .data-btn {
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .data-btn:hover { background: var(--bg-subtle); }
+
+    /* 示例数据属于演示/破坏性操作，与日常导出分隔开并弱化 */
+    .data-divider {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0 2px;
+      font-size: 11px;
+      color: var(--text-light);
+    }
+    .data-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .data-btn.demo {
+      grid-column: 1 / -1;
+      border-style: dashed;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .data-btn.wide { grid-column: 1 / -1; }
+
+    .export-reminder {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .export-reminder.warn {
+      background: var(--tier-optimizable-bg);
+      color: var(--tier-optimizable);
+    }
+    .export-reminder button {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--tier-necessary);
+      white-space: nowrap;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--overlay-bg);
+      -webkit-backdrop-filter: blur(3px);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-overlay.open { display: flex; }
+
+    .modal-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      width: 100%;
+      max-width: 420px;
+      max-height: 90vh;
+      overscroll-behavior: contain;
+      overflow-y: auto;
+      border-radius: var(--radius-xl);
+      padding: 20px;
+      box-shadow: var(--shadow-float);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .modal-close-x {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .form-field { margin-bottom: 14px; }
+    .form-field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .input-with-btn {
+      display: flex;
+      gap: 6px;
+    }
+
+    .input-with-btn .modal-input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .btn-inline {
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .btn-inline:hover { background: var(--border); }
+
+    .helper-note {
+      font-size: 11px;
+      color: var(--text-light);
+      margin-top: 5px;
+      line-height: 1.5;
+    }
+
+    .btn-clear-budget {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+      padding: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+    }
+    .btn-clear-budget:hover { color: var(--tier-unnecessary); }
+
+    .btn-reuse-budget {
+      display: block;
+      margin-top: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--tier-necessary);
+      text-align: left;
+    }
+
+    /* 云同步状态横幅 */
+    .sync-status-banner {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      margin-bottom: 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .ss-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ss-item span { font-size: 11px; color: var(--text-light); }
+    .ss-item strong { font-size: 12px; font-weight: 700; }
+
+    .sync-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .sync-btn {
+      padding: 11px 10px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .sync-btn.primary { background: var(--primary); color: var(--primary-text); }
+    .sync-btn.secondary { background: var(--bg-subtle); color: var(--text-main); border: 1px solid var(--border); }
+    .sync-btn.danger {
+      grid-column: span 2;
+      background: var(--tier-unnecessary-bg);
+      color: var(--tier-unnecessary);
+      border: 1px solid var(--tier-unnecessary-border);
+      font-size: 12px;
+      padding: 9px;
+    }
+    .sync-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .guide-details {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .guide-details summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    .guide-details ol {
+      margin-top: 8px;
+      padding-left: 18px;
+      line-height: 1.65;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .modal-btn {
+      flex: 1;
+      padding: 11px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .modal-btn.cancel { background: var(--bg-subtle); color: var(--text-main); }
+    .modal-btn.confirm { background: var(--primary); color: var(--primary-text); }
+    .modal-btn.confirm.danger { background: var(--tier-unnecessary); color: #FFFFFF; }
+
+    /* 搜账弹窗与退款弹窗 */
+    .modal-box.wide {
+      max-width: 480px;
+    }
+
+    .search-filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 12px;
+    }
+
+    .filter-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .filter-pill.active {
+      background: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .search-results-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 52vh;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .search-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+
+    .search-item.is-refund {
+      border-left: 3.5px solid var(--hm-nospend);
+      background: var(--hm-nospend-soft);
+    }
+
+    .search-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .search-item-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .search-item-acts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-act-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg-subtle);
+      color: var(--text-main);
+    }
+
+    .mini-act-btn.refund {
+      background: var(--hm-nospend-soft);
+      color: var(--hm-nospend);
+    }
+
+    .mini-act-btn.del {
+      background: var(--tier-unnecessary-bg);
+      color: var(--tier-unnecessary);
+    }
+
+    .refund-orig-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .refund-orig-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 无障碍 Toast 提示条 */
+    .toast-bar {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 200;
+      max-width: 92vw;
+      background: var(--primary);
+      color: var(--primary-text);
+      padding: 11px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast-bar.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    .toast-bar.success { background: var(--hm-nospend); color: var(--hm-nospend-text); }
+    .toast-bar.error   { background: var(--tier-unnecessary); color: #FFFFFF; }
+
+    .toast-undo-btn {
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: underline;
+      color: inherit;
+      white-space: nowrap;
+    }
+
+    /* 尊重系统「减少动态效果」设置 */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+      button:active:not(:disabled) { transform: none; }
+      .cal-cell:not(:disabled):hover { transform: none; }
+      .sync-dot.syncing { animation: none; opacity: 0.85; }
+    }
+  </style>
+</head>
+<body>
+
+<noscript>
+  <div class="card" style="max-width: 540px; margin: 20px auto; font-size: 13px; color: var(--text-muted);">
+    此页面需要启用 JavaScript 才能记账与渲染账本。
+  </div>
+</noscript>
+
+<div class="app-shell">
+  <!-- 顶部导航 -->
+  <header class="top-header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+          <polyline points="4 13 9 8 14 12 20 6"></polyline>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>Baseline</h1>
+        <p>每日消费基准线</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" class="btn-pill" id="openSearchBtn" aria-label="打开搜账与退款">
+        <span aria-hidden="true">🔍</span>
+        <span>搜账/退款</span>
+      </button>
+      <button type="button" class="btn-pill" id="openSyncBtn" aria-label="打开云端同步设置">
+        <span class="sync-dot" id="headerSyncDot" aria-hidden="true"></span>
+        <span id="headerSyncLabel">未配置</span>
+      </button>
+      <button type="button" class="btn-pill" id="themeCycleBtn" aria-label="切换主题模式">
+        <span id="themeIcon" aria-hidden="true">🌓</span>
+        <span id="themeLabel">自动</span>
+      </button>
+      <button type="button" class="btn-pill" id="openSettingsBtn" aria-label="打开预算设置">
+        <span aria-hidden="true">⚙️</span>
+        <span>预算</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="main-grid">
+    <!-- 左栏：预算看板 + 极速记账 -->
+    <div class="col-stack">
+      <!-- 1. 预算看板 -->
+      <section class="card" aria-label="预算概览">
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-top">
+              <span class="kpi-label" id="dashDateLabel">今日日常</span>
+              <span class="status-pill empty" id="dashStatusPill">未打卡</span>
+            </div>
+            <span class="kpi-value num" id="dashDailySpent">¥0.00</span>
+            <span class="kpi-sub num" id="dashDailyRef">日基准 —</span>
+            <div class="sub-badges-row">
+              <span class="fixed-sub-badge num" id="dashFixedSub"></span>
+              <span class="refund-sub-badge num" id="dashRefundSub"></span>
+            </div>
+          </div>
+
+          <button type="button" class="kpi-box kpi-box-action" id="dashBudgetCard" aria-label="填写或修改本月预算">
+            <span class="kpi-label" id="dashRemainLabel">本月预算</span>
+            <span class="kpi-value num" id="dashRemainAvg">未设置</span>
+            <span class="kpi-sub" id="dashRemainDays">点此填写</span>
+          </button>
+
+          <div class="kpi-box">
+            <span class="kpi-label">连续打卡</span>
+            <span class="kpi-value num success" id="dashStreak">0 天</span>
+            <span class="kpi-sub">记账 / 零消费</span>
+          </div>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span><span id="dashMonthLabel">本月净日常</span> <strong class="num" id="dashMonthDaily">¥0.00</strong> <span id="dashMonthPct" class="num">(0%)</span></span>
+            <span>月预算 <strong class="num" id="dashMonthBudget">未设置</strong></span>
+            <span class="progress-refund-hint num" id="dashMonthRefundHint"></span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="本月日常支出占月预算的比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="本月尚未产生日常支出" id="dashProgressRole">
+            <div class="progress-fill" id="dashProgressFill" style="width: 0%;"></div>
+            <i class="progress-pace" id="dashPaceMarker" style="left: 0%;" aria-hidden="true"></i>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 极速记账与零消费打卡 -->
+      <section class="card" aria-label="极速记账">
+        <div class="date-bar">
+          <div class="date-bar-left">
+            <span class="num" id="activeDateText">2026-12-13</span>
+            <span class="date-badge" id="activeDateBadge">今天</span>
+          </div>
+          <button type="button" class="btn-today hidden" id="backTodayBtn">回今天</button>
+        </div>
+
+        <div class="edit-banner" id="editBanner">
+          <span>✏️ 正在编辑一笔已有记录</span>
+          <button type="button" class="btn-cancel-edit" id="cancelEditBtn">取消编辑</button>
+        </div>
+
+        <form id="expenseForm" autocomplete="off" novalidate>
+          <div class="amount-row">
+            <div class="amount-wrap">
+              <span class="currency-sign" aria-hidden="true">¥</span>
+              <input
+                type="text"
+                inputmode="decimal"
+                id="amountInput"
+                class="amount-input num"
+                placeholder="0.00 或 18+12"
+                aria-label="消费金额或算式"
+              >
+            </div>
+            <div class="op-btns" aria-label="算式快捷键">
+              <button type="button" class="op-btn" data-op="+" aria-label="插入加号">+</button>
+              <button type="button" class="op-btn" data-op="-" aria-label="插入减号">−</button>
+              <button type="button" class="op-btn" data-op="×" aria-label="插入乘号">×</button>
+            </div>
+          </div>
+          <div class="amount-meta">
+            <span class="calc-preview num" id="calcPreview"></span>
+            <span class="amount-error-msg" id="amountErrorMsg" aria-live="polite"></span>
+          </div>
+
+          <!-- Tier 1: 支出性质 -->
+          <div class="section-micro-label">
+            <span>支出性质</span>
+            <span class="combo-indicator necessary" id="comboIndicator">必要开支 · 餐饮正餐</span>
+          </div>
+          <div class="tier-segment" role="group" aria-label="选择支出性质">
+            <button type="button" class="tier-btn active" data-nature="necessary">
+              <span>必要开支</span>
+              <small>刚需生存</small>
+            </button>
+            <button type="button" class="tier-btn" data-nature="optimizable">
+              <span>可优化开支</span>
+              <small>弹性/可平替</small>
+            </button>
+            <button type="button" class="tier-btn" data-nature="unnecessary">
+              <span>不必要开支</span>
+              <small>冲动/享乐</small>
+            </button>
+          </div>
+
+          <!-- Tier 2: 12 类细分消费类型 -->
+          <div class="section-micro-label">
+            <span>消费类型（自动匹配默认性质，可手动覆盖）</span>
+          </div>
+          <div class="category-grid" id="categoryGrid" role="group" aria-label="选择消费类型"></div>
+
+          <input
+            type="text"
+            id="noteInput"
+            class="note-input"
+            placeholder="备注（选填，如：起晚打车、三分糖去冰）"
+            maxlength="40"
+            aria-label="消费备注"
+          >
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="excludeHeatmapCheck">
+            <span>不计入日常热力图（大额/固定支出）</span>
+          </label>
+
+          <div class="entry-actions">
+            <button type="submit" class="btn-submit" id="submitBtn">记一笔</button>
+            <button type="button" class="btn-nospend" id="noSpendBtn">
+              <span id="noSpendIcon" aria-hidden="true">🌿</span>
+              <span id="noSpendText">今日零消费打卡</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- 右栏：月度热力图 + 明细/复盘 + 本地工具 -->
+    <div class="col-stack">
+      <!-- 3. 月度语义热力图 -->
+      <section class="card" aria-label="月度打卡热力图">
+        <div class="card-header">
+          <h2 class="card-title">月度打卡热力图</h2>
+          <div class="month-nav">
+            <button type="button" class="month-btn" id="prevMonthBtn" aria-label="上个月">‹</button>
+            <span class="month-label num" id="heatmapMonthLabel">2026年12月</span>
+            <button type="button" class="month-btn" id="nextMonthBtn" aria-label="下个月">›</button>
+            <button type="button" class="month-btn" id="currMonthBtn">回今天</button>
+          </div>
+        </div>
+
+        <div class="weekdays-row" aria-hidden="true">
+          <div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div><div>日</div>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+
+        <div class="heatmap-legend">
+          <span class="legend-item"><i class="legend-dot" style="background:var(--hm-nospend)"></i>零消费</span>
+          <span class="legend-item"><i class="legend-dot" style="background:var(--hm-good)"></i>预算内</span>
+          <span class="legend-item"><i class="legend-dot" style="background:var(--hm-warn)"></i>轻微超支</span>
+          <span class="legend-item"><i class="legend-dot" style="background:var(--hm-danger)"></i>已超支</span>
+          <span class="legend-item"><i class="legend-dot" style="background:var(--tier-necessary);border-radius:50%"></i>含固定支出</span>
+        </div>
+        <p class="heatmap-budget-note" id="heatmapBudgetNote"></p>
+      </section>
+
+      <!-- 4. 当日明细 & 月度复盘 -->
+      <section class="card" aria-label="账单明细与复盘">
+        <div class="tabs-bar" role="tablist">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panelDetails" tabindex="0" data-tab="details" id="tabDetailsBtn">当日明细</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelReview" tabindex="-1" data-tab="review" id="tabReviewBtn">月度复盘</button>
+        </div>
+
+        <div class="tab-panel active" id="panelDetails" role="tabpanel" aria-labelledby="tabDetailsBtn" tabindex="0">
+          <div class="expense-list" id="expenseList"></div>
+        </div>
+
+        <div class="tab-panel" id="panelReview" role="tabpanel" aria-labelledby="tabReviewBtn" tabindex="0">
+          <div class="review-strip">
+            <div class="r-stat">
+              <span>月度日常总计</span>
+              <strong class="num" id="revDailyTotal">¥0</strong>
+            </div>
+            <div class="r-stat">
+              <span>固定支出总计</span>
+              <strong class="num" id="revFixedTotal">¥0</strong>
+            </div>
+            <div class="r-stat">
+              <span>零消费天数</span>
+              <strong class="num" style="color:var(--hm-nospend)" id="revNoSpend">0 天</strong>
+            </div>
+            <div class="r-stat">
+              <span>日均日常支出</span>
+              <strong class="num" id="revDailyAvg">¥0</strong>
+            </div>
+          </div>
+
+          <div class="review-refund-banner" id="reviewRefundBanner">
+            <span id="reviewRefundText">本月到账退款 0 笔</span>
+            <span class="num" id="reviewRefundTotal">-¥0.00</span>
+          </div>
+
+          <!-- 三层支出性质堆叠条 -->
+          <div class="stacked-bar" aria-label="支出性质占比条">
+            <div class="stacked-seg necessary" id="segNecessary" style="width:0%"></div>
+            <div class="stacked-seg optimizable" id="segOptimizable" style="width:0%"></div>
+            <div class="stacked-seg unnecessary" id="segUnnecessary" style="width:0%"></div>
+          </div>
+
+          <!-- 3 张可点击下钻筛选卡 -->
+          <div class="tier-filter-grid">
+            <button type="button" class="tier-card" data-filter="necessary">
+              <span class="tier-card-head"><span>必要</span><span class="num" id="tcNecPct">0%</span></span>
+              <span class="tier-card-amt num" id="tcNecAmt">¥0</span>
+              <span class="tier-card-sub num" id="tcNecCnt">0 笔</span>
+            </button>
+            <button type="button" class="tier-card" data-filter="optimizable">
+              <span class="tier-card-head"><span>可优化</span><span class="num" id="tcOptPct">0%</span></span>
+              <span class="tier-card-amt num" id="tcOptAmt">¥0</span>
+              <span class="tier-card-sub num" id="tcOptCnt">0 笔</span>
+            </button>
+            <button type="button" class="tier-card" data-filter="unnecessary">
+              <span class="tier-card-head"><span>不必要</span><span class="num" id="tcUnnPct">0%</span></span>
+              <span class="tier-card-amt num" id="tcUnnAmt">¥0</span>
+              <span class="tier-card-sub num" id="tcUnnCnt">0 笔</span>
+            </button>
+          </div>
+
+          <div class="filter-hint-row">
+            <span id="reviewFilterHint">显示全部消费类型排行（点击上方卡片筛选）</span>
+            <button type="button" class="btn-reset-filter" id="resetFilterBtn">查看全部</button>
+          </div>
+
+          <div class="cat-bars" id="reviewCatBars"></div>
+        </div>
+      </section>
+
+      <!-- 5. 底部本地备份工具 -->
+      <section class="card" aria-label="本地备份与工具">
+        <div class="card-header">
+          <h2 class="card-title">本地备份与工具</h2>
+        </div>
+        <div class="data-grid">
+          <button type="button" class="data-btn" id="exportJsonBtn">⬇️ 导出 JSON</button>
+          <button type="button" class="data-btn" id="importJsonBtn">⬆️ 导入 JSON</button>
+          <button type="button" class="data-btn wide" id="exportCsvBtn">📊 导出 CSV</button>
+          <div class="data-divider">演示数据</div>
+          <button type="button" class="data-btn demo" id="loadDemoBtn">✨ 填入示例数据（会覆盖本月已有记录）</button>
+          <button type="button" class="data-btn wide" id="recoverCorruptBtn" style="display:none;">🩹 导出损坏账本的原始数据</button>
+          <button type="button" class="data-btn wide" id="clearCorruptBtn" style="display:none;">🧹 清除损坏账本备份</button>
+        </div>
+        <input type="file" id="jsonFileInput" accept=".json,application/json" style="display:none;">
+        <div class="export-reminder" id="exportReminder">
+          <span id="exportReminderText">尚未导出过备份</span>
+          <button type="button" id="exportReminderBtn">立即导出</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- 月度预算弹窗：按月手动填写，不设默认值 -->
+<div class="modal-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+  <form class="modal-box" id="budgetForm" novalidate>
+    <div class="modal-head">
+      <h2 class="modal-title" id="settingsModalTitle">月度预算</h2>
+      <button type="button" class="modal-close-x" data-close-modal aria-label="关闭弹窗">✕</button>
+    </div>
+    <p class="helper-note" style="margin: -6px 0 12px;">
+      每个月分别填写，互不影响。当前设置：<strong id="budgetMonthLabel">本月</strong>
+    </p>
+    <div class="form-field">
+      <label for="inputMonthBudget"><span id="budgetInputLabel">本月日常预算（元）</span></label>
+      <input type="number" id="inputMonthBudget" class="modal-input num" min="1" step="100" inputmode="decimal" placeholder="例如 3000">
+      <p class="helper-note" id="budgetPerDayHint">填写后会按当月天数自动换算每日基准</p>
+      <button type="button" class="btn-reuse-budget" id="reusePrevBudgetBtn" style="display:none;"></button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn cancel" data-close-modal>取消</button>
+      <button type="submit" class="modal-btn confirm" id="saveSettingsBtn">保存</button>
+    </div>
+    <button type="button" class="btn-clear-budget" id="clearMonthBudgetBtn">清除该月预算</button>
+  </form>
+</div>
+
+<!-- 私有 GitHub Gist 云端同步弹窗 -->
+<div class="modal-overlay" id="syncModal" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+  <div class="modal-box">
+    <div class="modal-head">
+    <h2 class="modal-title" id="syncModalTitle">云端同步（GitHub Secret Gist）</h2>
+      <button type="button" class="modal-close-x" data-close-modal aria-label="关闭弹窗">✕</button>
+    </div>
+
+    <p class="helper-note" style="margin: -4px 0 12px; color: var(--tier-optimizable);">
+      ⚠️ Secret Gist 只是「不被公开列出」，并非加密私有：任何拿到链接的人都能查看内容。请不要用它备份敏感信息；Token 仅保存在本机。
+    </p>
+
+    <div class="sync-status-banner">
+      <div class="ss-item">
+        <span>网络状态</span>
+        <strong id="syncNetStatus">在线</strong>
+      </div>
+      <div class="ss-item">
+        <span>上次同步</span>
+        <strong class="num" id="syncLastTime">从未同步</strong>
+      </div>
+      <div class="ss-item">
+        <span>本机账单数</span>
+        <strong class="num" id="syncLocalCount">0 笔</strong>
+      </div>
+      <div class="ss-item">
+        <span>待上传状态</span>
+        <strong id="syncPendingStatus">无待传变更</strong>
+      </div>
+      <div class="ss-item">
+        <span>离线缓存</span>
+        <strong id="syncOfflineStatus">未启用</strong>
+      </div>
+      <div class="ss-item">
+        <span>数据版本</span>
+        <strong id="syncSchemaVersion">v3</strong>
+      </div>
+    </div>
+
+    <div class="form-field">
+      <label for="syncTokenInput"><span>GitHub Personal Access Token</span></label>
+      <div class="input-with-btn">
+        <input type="password" id="syncTokenInput" class="modal-input" placeholder="ghp_xxxxxxxxxxxx" autocomplete="off">
+        <button type="button" class="btn-inline" id="toggleTokenVisBtn">显示</button>
+      </div>
+      <label class="checkbox-row" style="margin: 8px 0 0; font-size: 12px;">
+        <input type="checkbox" id="syncRememberCheck">
+        <span>记住 Token（存本机；不勾选则仅本次会话有效）</span>
+      </label>
+      <p class="helper-note">仅需勾选 <strong>gist</strong> 权限；Token 绝不随账单导出。公共设备上请保持不勾选。</p>
+    </div>
+
+    <div class="form-field">
+      <label for="syncGistIdInput"><span>Gist ID（换机恢复时填入）</span></label>
+      <div class="input-with-btn">
+        <input type="text" id="syncGistIdInput" class="modal-input" placeholder="首次使用请留空，上传时自动创建 Secret Gist" autocomplete="off">
+        <button type="button" class="btn-inline" id="copyGistIdBtn">复制 ID</button>
+      </div>
+    </div>
+
+    <label class="checkbox-row" style="margin-bottom: 6px;">
+      <input type="checkbox" id="syncAutoCheck">
+      <span>记账后自动云端备份（2.5 秒防抖；离线先存本地，恢复联网自动补传）</span>
+    </label>
+
+    <div class="sync-actions-grid">
+      <button type="button" class="sync-btn primary" id="gistPushBtn">⬆️ 上传到云端 (Push)</button>
+      <button type="button" class="sync-btn secondary" id="gistPullBtn">⬇️ 从云端拉取 (Pull)</button>
+      <button type="button" class="sync-btn danger" id="gistClearCfgBtn">清除本机配置</button>
+    </div>
+
+    <details class="guide-details">
+      <summary>📖 3 步获取 GitHub Token（免费、私有、免服务器）</summary>
+      <ol>
+        <li>登录 GitHub，进入 <strong>Settings → Developer settings → Personal access tokens → Tokens (classic)</strong>。</li>
+        <li>点击 <strong>Generate new token (classic)</strong>，备注填 <code>Baseline</code>，有效期建议 <strong>90 天</strong>（到期重新生成即可），权限<strong>只勾选 <code>gist</code></strong> 一项。</li>
+        <li>复制生成的 Token 粘贴到上方输入框，Gist ID 留空，点击「上传到云端」即可自动创建 Secret Gist 备份；换新手机时填入同一 Token 与 Gist ID 拉取即可。</li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<!-- 通用无障碍确认弹窗 -->
+<div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal-box">
+    <h2 class="modal-title" id="confirmTitle">确认操作</h2>
+    <p id="confirmMsg" style="font-size:13px; color:var(--text-muted); line-height:1.65; white-space:pre-line; margin-top:10px;"></p>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn cancel" data-close-modal>取消</button>
+      <button type="button" class="modal-btn confirm danger" id="confirmOkBtn">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 快捷搜账与近期流水弹窗 -->
+<div class="modal-overlay" id="searchModal" role="dialog" aria-modal="true" aria-labelledby="searchModalTitle">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h2 class="modal-title" id="searchModalTitle">搜账与一键退款</h2>
+      <button type="button" class="modal-close-x" data-close-modal aria-label="关闭弹窗">✕</button>
+    </div>
+    <input
+      type="search"
+      id="searchQueryInput"
+      class="modal-input"
+      placeholder="搜备注、分类、性质、日期或金额..."
+      aria-label="搜索账单"
+    >
+    <div class="search-filter-row" role="group" aria-label="筛选记录类型">
+      <button type="button" class="filter-pill active" data-sfilter="all">全部记录</button>
+      <button type="button" class="filter-pill" data-sfilter="refundable">可退款支出</button>
+      <button type="button" class="filter-pill" data-sfilter="hasRefund">已有退款</button>
+      <button type="button" class="filter-pill" data-sfilter="refunds">退款记录</button>
+    </div>
+    <div class="helper-note" id="searchSummaryNote" style="margin:0 0 8px;">默认展示最近 20 笔记录</div>
+    <div class="search-results-list" id="searchResultsList"></div>
+  </div>
+</div>
+
+<!-- 关联退款弹窗 -->
+<div class="modal-overlay" id="refundModal" role="dialog" aria-modal="true" aria-labelledby="refundModalTitle">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 class="modal-title" id="refundModalTitle">登记关联退款</h2>
+      <button type="button" class="modal-close-x" data-close-modal aria-label="关闭弹窗">✕</button>
+    </div>
+    <div class="refund-orig-card" id="refundOrigSummary"></div>
+    <form id="refundForm" novalidate>
+      <div class="form-field">
+        <label for="refundAmountInput"><span>退款金额（元，改小即为部分退款）</span></label>
+        <input type="text" inputmode="decimal" id="refundAmountInput" class="modal-input num" required>
+      </div>
+      <div class="form-field">
+        <label for="refundDateInput"><span>退款到账日期（不得早于原消费日）</span></label>
+        <input type="date" id="refundDateInput" class="modal-input num" required>
+      </div>
+      <div class="form-field">
+        <label for="refundNoteInput"><span>退款备注（选填）</span></label>
+        <input type="text" id="refundNoteInput" class="modal-input" placeholder="如：团购未核销退券、退货退款" maxlength="40">
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn cancel" data-close-modal>取消</button>
+        <button type="submit" class="modal-btn confirm">确认登记退款</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 无障碍 Toast 提示条 -->
+<div class="toast-bar" id="toastBar" role="status" aria-live="polite">
+  <span id="toastText"></span>
+  <button type="button" class="toast-undo-btn" id="toastUndoBtn" style="display:none;">撤销</button>
+</div>
+
+<script>
+  /**
+   * Baseline · 每日消费基准线 (Offline-First PWA + Private GitHub Gist Sync)
+   */
+  (function () {
+    'use strict';
+
+    // =========================================
+    // 1. 常量、存储键与 12 类消费体系
+    // =========================================
+    const LEDGER_KEY = 'baseline_ledger_v1';
+    const THEME_KEY  = 'baseline_theme_v1';
+    const SYNC_KEY   = 'baseline_gist_sync_v1';
+    const SYNC_TOKEN_SESSION_KEY = 'baseline_gist_token_session_v1';
+    const LAST_EXPORT_KEY = 'baseline_last_export_v1';
+    const CORRUPT_BACKUP_KEY = 'baseline_ledger_corrupt_v1';
+    const GIST_FILENAME = 'baseline-ledger.json';
+    const SCHEMA_VERSION = 4;
+    const APP_VERSION = '3.1.4';
+    const MAX_AMOUNT = 10000000;        // 单笔金额上限（1000 万）
+    const SYNC_TIMEOUT_MS = 15000;      // 云同步请求超时
+    const EXPORT_REMIND_DAYS = 30;      // 超过多少天未导出就提醒
+
+    const NATURES = {
+      necessary:   { label: '必要开支', short: '必要', colorVar: 'var(--tier-necessary)' },
+      optimizable: { label: '可优化开支', short: '可优化', colorVar: 'var(--tier-optimizable)' },
+      unnecessary: { label: '不必要开支', short: '不必要', colorVar: 'var(--tier-unnecessary)' }
+    };
+
+    const CATEGORIES = [
+      { id: 'dining',        name: '餐饮正餐', emoji: '🍜', defaultNature: 'necessary' },
+      { id: 'transport',     name: '交通出行', emoji: '🚇', defaultNature: 'necessary' },
+      { id: 'milktea',       name: '奶茶饮品', emoji: '🧋', defaultNature: 'optimizable' },
+      { id: 'coffee',        name: '咖啡提神', emoji: '☕', defaultNature: 'optimizable' },
+      { id: 'snacks',        name: '零食甜点', emoji: '🍰', defaultNature: 'optimizable' },
+      { id: 'grocery',       name: '生鲜买菜', emoji: '🥬', defaultNature: 'necessary' },
+      { id: 'daily',         name: '日用百货', emoji: '🛒', defaultNature: 'necessary' },
+      { id: 'entertainment', name: '休闲娱乐', emoji: '🎮', defaultNature: 'unnecessary' },
+      { id: 'beauty',        name: '服饰美妆', emoji: '👗', defaultNature: 'unnecessary' },
+      { id: 'health',        name: '医疗健康', emoji: '💊', defaultNature: 'necessary' },
+      { id: 'learning',      name: '学习提升', emoji: '📚', defaultNature: 'optimizable' },
+      { id: 'other',         name: '其他支出', emoji: '📦', defaultNature: 'optimizable' }
+    ];
+
+    const CAT_MAP = CATEGORIES.reduce((acc, c) => { acc[c.id] = c; return acc; }, {});
+
+    // =========================================
+    // 2. 启动期 PWA 图标生成 & 安全注册 SW
+    // =========================================
+    function injectAppleTouchIcon() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 180;
+        canvas.height = 180;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        // 深色圆角底板
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(0, 0, 180, 180, 40) : ctx.fillRect(0, 0, 180, 180);
+        ctx.fill();
+
+        // 极简翡翠绿水平基准线
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(36, 134);
+        ctx.lineTo(144, 134);
+        ctx.stroke();
+
+        // 极简白色 "B" 标识
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 84px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('B', 90, 78);
+
+        const link = document.createElement('link');
+        link.rel = 'apple-touch-icon';
+        link.href = canvas.toDataURL('image/png');
+        document.head.appendChild(link);
+      } catch (e) {}
+    }
+
+    let offlineCacheReady = false;
+
+    function registerServiceWorkerSafely() {
+      if (!('serviceWorker' in navigator)) return;
+      const isSecure = location.protocol === 'https:' ||
+        location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      if (!isSecure) return;
+
+      // 先探测 sw.js 是否存在：不存在就不再注册，避免控制台 404 与“离线可用”的假承诺
+      window.addEventListener('load', async () => {
+        try {
+          const probe = await fetch('./sw.js', { method: 'HEAD', cache: 'no-store' });
+          if (!probe.ok) { offlineCacheReady = false; updateSyncStatusUI(); return; }
+          const reg = await navigator.serviceWorker.register('./sw.js');
+          offlineCacheReady = true;
+          if (reg && !reg.active) {
+            navigator.serviceWorker.ready.then(() => { offlineCacheReady = true; updateSyncStatusUI(); });
+          }
+        } catch (e) {
+          offlineCacheReady = false;
+        }
+        updateSyncStatusUI();
+      });
+    }
+
+    // =========================================
+    // 3. 日期、校验与算式解析工具
+    // =========================================
+    function formatDateStr(y, m, d) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function getTodayStr() {
+      const now = new Date();
+      return formatDateStr(now.getFullYear(), now.getMonth() + 1, now.getDate());
+    }
+
+    function parseDateStr(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return { y, m, d };
+    }
+
+    function isValidCalendarDate(str) {
+      if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+      const [y, m, d] = str.split('-').map(Number);
+      if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+      const dt = new Date(y, m - 1, d);
+      return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+    }
+
+    // ---- 月度预算：按自然月分别保存，没有默认值 ----
+    function monthKeyOf(y, m) {
+      return `${y}-${String(m).padStart(2, '0')}`;
+    }
+
+    function getMonthlyBudget(y, m) {
+      const budgets = state.budgets || {};
+      const v = Number(budgets[monthKeyOf(y, m)]);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    }
+
+    function hasBudgetFor(y, m) {
+      return getMonthlyBudget(y, m) > 0;
+    }
+
+    // 日基准由当月预算 ÷ 当月天数自动换算，不再单独设置
+    function getDailyBudget(y, m) {
+      const monthly = getMonthlyBudget(y, m);
+      if (!monthly) return 0;
+      const days = new Date(y, m, 0).getDate();
+      return Math.round((monthly / days) * 100) / 100;
+    }
+
+    function getDefaultState() {
+      return {
+        settings: {},
+        budgets: {},
+        records: [],
+        noSpendDates: []
+      };
+    }
+
+    /**
+     * 严格状态校验与清洗：用于 loadState、JSON 导入、Gist Pull
+     */
+    function validateAndSanitizeState(raw) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { valid: false, error: '数据结构无效：根节点必须是 JSON 对象' };
+      }
+
+      const rawRecords = Array.isArray(raw.records)
+        ? raw.records
+        : (Array.isArray(raw.expenses) ? raw.expenses : null);
+
+      if (!rawRecords) {
+        return { valid: false, error: '缺少有效的账单记录数组 (records)' };
+      }
+
+      // 月度预算表：{'2026-12': 3000, ...}，每个自然月一笔，无默认值
+      const rawBudgets = raw.budgets && typeof raw.budgets === 'object' && !Array.isArray(raw.budgets)
+        ? raw.budgets
+        : {};
+      const cleanBudgets = {};
+      for (const key of Object.keys(rawBudgets)) {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) continue;
+        const num = Number(rawBudgets[key]);
+        if (!Number.isFinite(num) || num <= 0 || num > MAX_AMOUNT) continue;
+        cleanBudgets[key] = Math.round(num * 100) / 100;
+      }
+
+      // 兼容旧版本（v2/v3）的全局预算：迁移为「当月预算」
+      if (Object.keys(cleanBudgets).length === 0) {
+        const legacy = raw.settings && typeof raw.settings === 'object' ? Number(raw.settings.monthlyBudget) : NaN;
+        if (Number.isFinite(legacy) && legacy > 0 && legacy <= MAX_AMOUNT) {
+          const now = new Date();
+          cleanBudgets[monthKeyOf(now.getFullYear(), now.getMonth() + 1)] = Math.round(legacy * 100) / 100;
+        }
+      }
+
+      const cleanRecords = [];
+      let skippedRecords = 0;
+
+      for (const item of rawRecords) {
+        if (!item || typeof item !== 'object') { skippedRecords++; continue; }
+        if (!isValidCalendarDate(item.date)) { skippedRecords++; continue; }
+        const amt = Number(item.amount);
+        if (!Number.isFinite(amt) || amt <= 0) { skippedRecords++; continue; }
+        if (amt > MAX_AMOUNT) { skippedRecords++; continue; }
+
+        const catId = typeof item.category === 'string' && CAT_MAP[item.category] ? item.category : 'other';
+        let rawNature = item.nature || item.tier;
+        if (rawNature === 'essential') rawNature = 'necessary';
+        const nature = NATURES[rawNature] ? rawNature : CAT_MAP[catId].defaultNature;
+
+        const id = typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim()
+          : ('rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+
+        const recType = item.type === 'refund' ? 'refund' : 'expense';
+        const excludeHeatmap = recType === 'refund'
+          ? true
+          : Boolean(item.excludeHeatmap || item.excludeFromHeatmap);
+
+        const cleanRec = {
+          id,
+          type: recType,
+          date: item.date,
+          amount: Math.round(amt * 100) / 100,
+          nature,
+          category: catId,
+          excludeHeatmap,
+          note: typeof item.note === 'string' ? item.note.slice(0, 40) : '',
+          createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : Date.now()
+        };
+
+        if (recType === 'refund') {
+          if (typeof item.refundOf === 'string' && item.refundOf.trim()) {
+            cleanRec.refundOf = item.refundOf.trim();
+          } else {
+            skippedRecords++;
+            continue;
+          }
+        }
+
+        cleanRecords.push(cleanRec);
+      }
+
+      const rawZeros = Array.isArray(raw.noSpendDates)
+        ? raw.noSpendDates
+        : (Array.isArray(raw.zeroSpendDates) ? raw.zeroSpendDates : []);
+
+      const zeroSet = new Set();
+      let skippedZeroDates = 0;
+      for (const d of rawZeros) {
+        if (isValidCalendarDate(d)) zeroSet.add(d);
+        else skippedZeroDates++;
+      }
+
+      // 只有「日常支出」才清除零消费标记：有固定支出（房租等）的日子依然可以是零日常消费
+      for (const rec of cleanRecords) {
+        if ((rec.type || 'expense') === 'expense' && !rec.excludeHeatmap) {
+          zeroSet.delete(rec.date);
+        }
+      }
+
+      return {
+        valid: true,
+        state: {
+          settings: {},
+          budgets: cleanBudgets,
+          records: cleanRecords,
+          noSpendDates: Array.from(zeroSet)
+        },
+        skippedRecords,
+        skippedZeroDates
+      };
+    }
+
+    /**
+     * 严格算式解析器：支持 +、×、*，严格拒绝 1.2.3 / 12..5 / 空段 / <=0
+     */
+    function evaluateAmountExpression(raw) {
+      if (typeof raw !== 'string') return { ok: false, error: '请输入有效金额' };
+      const cleaned = raw.replace(/\s+/g, '').replace(/×/g, '*').replace(/[−－]/g, '-');
+      if (!cleaned) return { ok: false, error: '请输入消费金额' };
+      if (cleaned.length > 40) return { ok: false, error: '算式过长，请分笔记录' };
+
+      if (!/^[0-9.+*\-]+$/.test(cleaned)) {
+        return { ok: false, error: '仅支持数字、小数点及 + − × 运算' };
+      }
+
+      const tokens = cleaned.match(/[0-9.]+|[+\-*]/g);
+      if (!tokens || tokens.join('') !== cleaned) {
+        return { ok: false, error: '算式格式无效' };
+      }
+
+      if (/^[+\-*]$/.test(tokens[0]) || /^[+\-*]$/.test(tokens[tokens.length - 1])) {
+        return { ok: false, error: '算式不完整，请补全数字' };
+      }
+
+      const normalized = [];
+      for (let i = 0; i < tokens.length; i++) {
+        const tk = tokens[i];
+        const isOp = /^[+\-*]$/.test(tk);
+        if (isOp) {
+          if (i > 0 && /^[+\-*]$/.test(tokens[i - 1])) {
+            return { ok: false, error: '存在连续运算符' };
+          }
+          normalized.push(tk);
+        } else {
+          if (!/^\d+(\.\d+)?$/.test(tk)) {
+            return { ok: false, error: `数字格式无效：「${tk}」` };
+          }
+          if (/\.\d{3,}$/.test(tk)) {
+            return { ok: false, error: `「${tk}」最多保留两位小数` };
+          }
+          normalized.push(Number(tk));
+        }
+      }
+
+      // 先乘，再按顺序加/减
+      const addTerms = [normalized[0]];
+      const termOps = [];
+      for (let i = 1; i < normalized.length; i += 2) {
+        const op = normalized[i];
+        const val = normalized[i + 1];
+        if (op === '*') addTerms[addTerms.length - 1] *= val;
+        else {
+          termOps.push(op);
+          addTerms.push(val);
+        }
+      }
+
+      let result = addTerms[0];
+      for (let i = 0; i < termOps.length; i++) {
+        result = termOps[i] === '+' ? result + addTerms[i + 1] : result - addTerms[i + 1];
+      }
+      if (!Number.isFinite(result) || result <= 0) {
+        return { ok: false, error: '金额必须大于 0' };
+      }
+      if (result > MAX_AMOUNT) {
+        return { ok: false, error: `单笔金额不能超过 ${formatMoney(MAX_AMOUNT)}` };
+      }
+
+      return { ok: true, value: Math.round(result * 100) / 100 };
+    }
+
+    function formatMoney(n) {
+      return '¥' + (Number(n) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatShortMoney(n) {
+      const v = Number(n) || 0;
+      if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      if (v < 100) return v.toFixed(1).replace(/\.0$/, '');
+      return String(Math.round(v));
+    }
+
+    function formatTimestamp(isoStr) {
+      if (!isoStr) return '从未同步';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return '从未同步';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    // =========================================
+    // 4. 账本状态与独立云同步配置存储
+    // =========================================
+    let initialSkippedNotice = 0;
+    let corruptBackupFound = false;
+
+    // 账本读不出来时，先把原始字符串留一份，避免下一次保存把它彻底覆盖
+    function backupCorruptLedger(rawStr, reason) {
+      if (!rawStr) return;
+      try {
+        localStorage.setItem(CORRUPT_BACKUP_KEY, JSON.stringify({
+          at: new Date().toISOString(),
+          reason: String(reason || '读取失败'),
+          raw: rawStr
+        }));
+        corruptBackupFound = true;
+      } catch (e) {}
+    }
+
+    function loadLedgerState() {
+      let rawStr = null;
+      try {
+        rawStr = localStorage.getItem(LEDGER_KEY);
+      } catch (e) {
+        return getDefaultState();
+      }
+      if (!rawStr) return getDefaultState();
+
+      try {
+        const parsed = JSON.parse(rawStr);
+        const res = validateAndSanitizeState(parsed);
+        if (!res.valid) {
+          backupCorruptLedger(rawStr, res.error || '数据结构无效');
+          return getDefaultState();
+        }
+        const skipped = res.skippedRecords + res.skippedZeroDates;
+        if (skipped > 0) backupCorruptLedger(rawStr, `跳过 ${skipped} 条异常记录`);
+        initialSkippedNotice = res.skippedRecords + res.skippedZeroDates;
+        return res.state;
+      } catch (e) {
+        backupCorruptLedger(rawStr, 'JSON 解析失败');
+        return getDefaultState();
+      }
+    }
+
+    function loadSyncConfig() {
+      const def = { token: '', gistId: '', autoSync: false, lastSyncedAt: null, pendingPush: false, rememberToken: false, remoteUpdatedAt: null };
+      try {
+        const rawStr = localStorage.getItem(SYNC_KEY);
+        if (!rawStr) return def;
+        const p = JSON.parse(rawStr);
+        const storedToken = typeof p.token === 'string' ? p.token : '';
+        // 兼容旧版本：旧配置里存了 Token 却没有 rememberToken 字段时，按“记住”处理
+        const rememberToken = p.rememberToken === undefined ? Boolean(storedToken) : Boolean(p.rememberToken);
+        let token = '';
+        if (rememberToken) {
+          token = storedToken;
+        } else {
+          try { token = sessionStorage.getItem(SYNC_TOKEN_SESSION_KEY) || ''; } catch (e2) { token = ''; }
+        }
+        return {
+          token,
+          gistId: typeof p.gistId === 'string' ? p.gistId : '',
+          autoSync: Boolean(p.autoSync),
+          lastSyncedAt: typeof p.lastSyncedAt === 'string' ? p.lastSyncedAt : null,
+          pendingPush: Boolean(p.pendingPush),
+          rememberToken,
+          remoteUpdatedAt: typeof p.remoteUpdatedAt === 'string' ? p.remoteUpdatedAt : null
+        };
+      } catch (e) {
+        return def;
+      }
+    }
+
+    let state = loadLedgerState();
+    let syncCfg = loadSyncConfig();
+    let isSyncing = false;
+    let lastSyncFailed = false;
+    let autoSyncTimer = null;
+
+    function saveSyncConfig() {
+      try {
+        localStorage.setItem(SYNC_KEY, JSON.stringify({
+          token: syncCfg.rememberToken ? syncCfg.token : '',
+          gistId: syncCfg.gistId,
+          autoSync: syncCfg.autoSync,
+          lastSyncedAt: syncCfg.lastSyncedAt,
+          pendingPush: syncCfg.pendingPush,
+          rememberToken: syncCfg.rememberToken,
+          remoteUpdatedAt: syncCfg.remoteUpdatedAt
+        }));
+        try {
+          if (syncCfg.rememberToken || !syncCfg.token) sessionStorage.removeItem(SYNC_TOKEN_SESSION_KEY);
+          else sessionStorage.setItem(SYNC_TOKEN_SESSION_KEY, syncCfg.token);
+        } catch (e2) {}
+      } catch (e) {}
+    }
+
+    let ledgerRevision = 0;
+
+    function scheduleAutoPush(delay = 2500) {
+      if (!syncCfg.token || !syncCfg.autoSync || !navigator.onLine) return;
+      if (autoSyncTimer) clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => { pushToGist({ silent: true }); }, delay);
+    }
+
+    function saveLedgerState(triggerCloudSync = true) {
+      try {
+        localStorage.setItem(LEDGER_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('本地存储空间不足，保存失败', 'error');
+        return;
+      }
+      ledgerRevision++;
+
+      if (triggerCloudSync && syncCfg.token && syncCfg.autoSync) {
+        syncCfg.pendingPush = true;
+        lastSyncFailed = false;
+        saveSyncConfig();
+        updateSyncStatusUI();
+        scheduleAutoPush();
+      }
+    }
+
+    // 视图与交互状态
+    let lastKnownToday = getTodayStr();
+    let selectedDate = lastKnownToday;
+    const initTodayObj = parseDateStr(lastKnownToday);
+    let viewYear = initTodayObj.y;
+    let viewMonth = initTodayObj.m;
+
+    let currentNature = 'necessary';
+    let currentCategory = 'dining';
+    let isNatureManuallySet = false;
+    let editingId = null;
+
+    let activeTab = 'details';
+    let reviewFilter = 'all';
+    let searchFilter = 'all';
+    let refundTargetId = null;
+    let undoStack = [];
+    let toastTimer = null;
+    let confirmCallback = null;
+
+    // =========================================
+    // 5. 主题引擎（自动 / 浅 / 深）
+    // =========================================
+    // 存储可能被浏览器禁用（隐私模式 / 站点数据被拦截），这里必须容错，否则整页脚本会中断
+    let themePref = 'auto';
+    try {
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (['auto', 'light', 'dark'].includes(savedTheme)) themePref = savedTheme;
+    } catch (e) {}
+
+    const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function applyTheme(pref) {
+      themePref = pref;
+      try { localStorage.setItem(THEME_KEY, pref); } catch (e) {}
+      const isDark = pref === 'dark' || (pref === 'auto' && darkMedia.matches);
+      document.documentElement.dataset.resolvedTheme = isDark ? 'dark' : 'light';
+
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0D1117' : '#F4F6F8');
+
+      const iconMap = { auto: '🌓', light: '☀️', dark: '🌙' };
+      const labelMap = { auto: '自动', light: '浅', dark: '深' };
+      document.getElementById('themeIcon').textContent = iconMap[pref];
+      document.getElementById('themeLabel').textContent = labelMap[pref];
+    }
+
+    if (darkMedia.addEventListener) {
+      darkMedia.addEventListener('change', () => {
+        if (themePref === 'auto') applyTheme('auto');
+      });
+    } else if (darkMedia.addListener) {
+      darkMedia.addListener(() => {
+        if (themePref === 'auto') applyTheme('auto');
+      });
+    }
+
+    document.getElementById('themeCycleBtn').addEventListener('click', () => {
+      const order = ['auto', 'light', 'dark'];
+      applyTheme(order[(order.indexOf(themePref) + 1) % order.length]);
+    });
+
+    // =========================================
+    // 6. 无障碍 Toast 与多笔撤销栈
+    // =========================================
+    const toastBar = document.getElementById('toastBar');
+    const toastText = document.getElementById('toastText');
+    const toastUndoBtn = document.getElementById('toastUndoBtn');
+
+    function showToast(msg, type = 'default', hasUndo = false) {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastText.textContent = msg;
+      toastBar.className = `toast-bar visible ${type === 'default' ? '' : type}`;
+      toastUndoBtn.style.display = hasUndo ? 'inline-block' : 'none';
+
+      // 撤销栈只在当前提示条生命周期内有效，避免出现“可撤销 N 步”里的陈旧步骤
+      const duration = hasUndo ? 4500 : 2800;
+      toastTimer = setTimeout(() => {
+        toastBar.classList.remove('visible');
+        undoStack = [];
+      }, duration);
+    }
+
+    toastUndoBtn.addEventListener('click', () => {
+      if (undoStack.length === 0) return;
+      const entry = undoStack.pop();
+      const toRestore = Array.isArray(entry.records) ? entry.records : [entry.record];
+
+      for (const rec of toRestore) {
+        if (!rec) continue;
+        state.records.push(rec);
+        // 与全站口径一致：只有日常支出才清除零消费标记，固定支出不影响
+        if ((rec.type || 'expense') === 'expense' && !rec.excludeHeatmap) {
+          const nsIdx = state.noSpendDates.indexOf(rec.date);
+          if (nsIdx !== -1) state.noSpendDates.splice(nsIdx, 1);
+        }
+      }
+
+      saveLedgerState(true);
+      renderAll();
+      if (searchModal.classList.contains('open')) renderSearchResults();
+
+      if (undoStack.length > 0) {
+        showToast(`已恢复（可撤销 ${undoStack.length} 步）`, 'success', true);
+      } else {
+        showToast('已撤销删除', 'success', false);
+      }
+    });
+
+    // =========================================
+    // 7. 无障碍弹窗管理
+    // =========================================
+    const settingsModal = document.getElementById('settingsModal');
+    const syncModal = document.getElementById('syncModal');
+    const confirmModal = document.getElementById('confirmModal');
+    const searchModal = document.getElementById('searchModal');
+    const refundModal = document.getElementById('refundModal');
+    const allModals = [settingsModal, syncModal, confirmModal, searchModal, refundModal];
+
+    // 弹窗栈：支持嵌套（如搜账 → 确认），取消只关当前层；同时负责滚动锁定与焦点归还
+    const modalStack = [];
+    let focusBeforeModal = null;
+
+    function syncBodyScrollLock() {
+      document.body.classList.toggle('modal-open', modalStack.length > 0);
+    }
+
+    function focusFirstIn(modal) {
+      const el = modal.querySelector('[data-autofocus]') ||
+        modal.querySelector('input:not([type="hidden"]):not([disabled]), button:not([disabled]), [href], select, textarea');
+      if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
+    }
+
+    function openModal(modal, focusSelector) {
+      if (!modal || modal.classList.contains('open')) return;
+      if (modalStack.length === 0) focusBeforeModal = document.activeElement;
+      modalStack.push(modal);
+      modal.classList.add('open');
+      syncBodyScrollLock();
+      const el = focusSelector ? modal.querySelector(focusSelector) : null;
+      if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
+      else focusFirstIn(modal);
+    }
+
+    function closeModal(modal) {
+      const idx = modalStack.indexOf(modal);
+      if (idx === -1) return;
+      modalStack.splice(idx, 1);
+      modal.classList.remove('open');
+      if (modal === confirmModal) confirmCallback = null;
+      syncBodyScrollLock();
+      if (modalStack.length === 0) {
+        const canRestore = focusBeforeModal &&
+          document.contains(focusBeforeModal) &&
+          focusBeforeModal.offsetParent !== null &&
+          typeof focusBeforeModal.focus === 'function';
+        if (canRestore) {
+          try { focusBeforeModal.focus({ preventScroll: true }); } catch (e) {}
+        }
+        focusBeforeModal = null;
+      }
+    }
+
+    function closeTopModal() {
+      if (modalStack.length > 0) closeModal(modalStack[modalStack.length - 1]);
+    }
+
+    function openConfirm(title, message, onConfirm, okText = '确认', isDanger = true) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMsg').textContent = message;
+      confirmCallback = onConfirm;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.textContent = okText;
+      okBtn.className = isDanger ? 'modal-btn confirm danger' : 'modal-btn confirm';
+      openModal(confirmModal, '#confirmOkBtn');
+    }
+
+    function closeAllModals() {
+      while (modalStack.length > 0) closeModal(modalStack[modalStack.length - 1]);
+      allModals.forEach(m => m.classList.remove('open'));
+      confirmCallback = null;
+    }
+
+    allModals.forEach(modal => {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal(modal);
+      });
+    });
+
+    document.querySelectorAll('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const overlay = btn.closest('.modal-overlay');
+        if (overlay) closeModal(overlay);
+        else closeTopModal();
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (modalStack.length === 0) return;
+      const top = modalStack[modalStack.length - 1];
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeTopModal();
+        return;
+      }
+
+      // 焦点陷阱：Tab 只在当前弹窗内循环
+      if (e.key !== 'Tab') return;
+      const focusables = Array.from(top.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
+      )).filter(el => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
+
+
+    // =========================================
+    // 8. GitHub Secret Gist 云端同步引擎
+    // =========================================
+    function updateSyncStatusUI() {
+      const dot = document.getElementById('headerSyncDot');
+      const label = document.getElementById('headerSyncLabel');
+      const netEl = document.getElementById('syncNetStatus');
+      const timeEl = document.getElementById('syncLastTime');
+      const countEl = document.getElementById('syncLocalCount');
+      const pendingEl = document.getElementById('syncPendingStatus');
+      const offlineEl = document.getElementById('syncOfflineStatus');
+      const schemaEl = document.getElementById('syncSchemaVersion');
+      const pushBtn = document.getElementById('gistPushBtn');
+      const pullBtn = document.getElementById('gistPullBtn');
+
+      const online = navigator.onLine;
+      const configured = Boolean(syncCfg.token);
+      const hasGistId = Boolean(syncCfg.gistId);
+
+      dot.className = 'sync-dot';
+      if (!configured) {
+        if (hasGistId) {
+          // Token 只在本次会话有效时：配置还在，只是需要重新填 Token
+          dot.classList.add('pending');
+          label.textContent = '需填 Token';
+        } else {
+          label.textContent = '未配置';
+        }
+      } else if (isSyncing) {
+        dot.classList.add('syncing');
+        label.textContent = '同步中…';
+      } else if (!online) {
+        dot.classList.add('offline');
+        label.textContent = syncCfg.pendingPush ? '离线待传' : '离线';
+      } else if (lastSyncFailed) {
+        dot.classList.add('error');
+        label.textContent = '同步失败';
+      } else if (syncCfg.pendingPush) {
+        dot.classList.add('pending');
+        label.textContent = '待上传';
+      } else if (syncCfg.lastSyncedAt) {
+        dot.classList.add('synced');
+        label.textContent = '已同步';
+      } else {
+        label.textContent = '已配置';
+      }
+
+      if (netEl) netEl.textContent = online ? '在线' : '离线';
+      if (timeEl) timeEl.textContent = formatTimestamp(syncCfg.lastSyncedAt);
+      if (countEl) countEl.textContent = `${state.records.length} 笔`;
+      if (pendingEl) {
+        pendingEl.textContent = !configured
+          ? (hasGistId ? '需重新填写 Token' : '未配置')
+          : (syncCfg.pendingPush ? '有待上传变更' : '无待传变更');
+      }
+      if (offlineEl) {
+        offlineEl.textContent = offlineCacheReady ? '已启用' : '未启用（需 HTTPS + sw.js）';
+      }
+      if (schemaEl) {
+        schemaEl.textContent = `v${SCHEMA_VERSION} · 应用 ${APP_VERSION}`;
+      }
+      if (pushBtn) pushBtn.disabled = isSyncing;
+      if (pullBtn) pullBtn.disabled = isSyncing;
+    }
+
+    function readSyncInputsToConfig() {
+      const nextGistId = document.getElementById('syncGistIdInput').value.trim();
+      // 换了 Gist：旧的同步基准（云端版本/同步时间）必须作废，否则新 Gist 更旧时会绕过冲突确认
+      if (nextGistId !== syncCfg.gistId) {
+        syncCfg.remoteUpdatedAt = null;
+        syncCfg.lastSyncedAt = null;
+      }
+      syncCfg.token = document.getElementById('syncTokenInput').value.trim();
+      syncCfg.gistId = nextGistId;
+      syncCfg.autoSync = document.getElementById('syncAutoCheck').checked;
+      syncCfg.rememberToken = document.getElementById('syncRememberCheck').checked;
+      saveSyncConfig();
+      updateSyncStatusUI();
+    }
+
+    function parseGistHttpError(status) {
+      if (status === 401) return 'Token 无效或已过期，请检查权限配置';
+      if (status === 403) return 'Token 权限不足或触发 GitHub 速率限制（请确认已勾选 gist 权限）';
+      if (status === 404) return '未找到对应的 Gist ID，请核对后重试';
+      return `云端请求失败 (HTTP ${status})`;
+    }
+
+    // 所有云同步请求都必须带超时，否则网络挂起会让 isSyncing 永久为 true
+    async function fetchWithTimeout(url, options = {}, timeoutMs = SYNC_TIMEOUT_MS) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        return await fetch(url, Object.assign({}, options, { signal: ctrl.signal }));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function isAbortError(err) {
+      return Boolean(err && (err.name === 'AbortError' || err.code === 20));
+    }
+
+    function githubHeaders(withJson) {
+      const headers = {
+        'Authorization': `Bearer ${syncCfg.token}`,
+        'Accept': 'application/vnd.github+json'
+      };
+      if (withJson) headers['Content-Type'] = 'application/json';
+      return headers;
+    }
+
+    // 读取云端元信息（最后更新时间 + 是否已有账本文件），用于覆盖前的冲突判断
+    // 失败时返回 null：网络异常不阻塞用户操作
+    async function fetchRemoteMeta() {
+      if (!syncCfg.gistId || !syncCfg.token) return null;
+      try {
+        const resp = await fetchWithTimeout(
+          `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`,
+          { headers: githubHeaders(false) },
+          10000
+        );
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        return {
+          updatedAt: typeof data.updated_at === 'string' ? data.updated_at : null,
+          hasFile: Boolean(data && data.files && data.files[GIST_FILENAME])
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function pushToGist({ silent = false, skipConflictCheck = false } = {}) {
+      if (isSyncing) return;
+      if (!syncCfg.token) {
+        if (!silent) showToast('请先填写 GitHub Personal Access Token', 'error');
+        return;
+      }
+      if (!navigator.onLine) {
+        syncCfg.pendingPush = true;
+        saveSyncConfig();
+        updateSyncStatusUI();
+        if (!silent) showToast('当前处于离线状态，已暂存本地，联网后可继续上传', 'error');
+        return;
+      }
+
+      const isUpdate = Boolean(syncCfg.gistId);
+
+      // 先占锁再查冲突：否则慢网络下连点两次「上传」会同时跑出两个请求
+      isSyncing = true;
+      lastSyncFailed = false;
+      updateSyncStatusUI();
+
+      // 覆盖前先看云端：有基准就比版本；没有基准（新设备/刚清配置）必须显式确认
+      // 用「上次同步时记录的云端 updated_at」做基准，避免依赖本机时钟（时钟偏差会误报冲突）
+      if (isUpdate && !skipConflictCheck) {
+        const remote = await fetchRemoteMeta();
+        if (remote && remote.hasFile) {
+          const localEmpty = state.records.length === 0 && state.noSpendDates.length === 0;
+
+          // 本机一条记录都没有，却要覆盖云端：几乎都是“新设备忘了先拉取”，直接拦住
+          if (localEmpty) {
+            isSyncing = false;
+            updateSyncStatusUI();
+
+            // 已经同步过的设备（有基准）：允许用户确认后把空账本推上去
+            if (syncCfg.remoteUpdatedAt) {
+              if (silent) {
+                // 自动同步不擅自清空云端，同时清掉待传标记，避免每次记账都重试
+                syncCfg.pendingPush = false;
+                saveSyncConfig();
+                updateSyncStatusUI();
+                return;
+              }
+              openConfirm(
+                '本机账单已清空',
+                `本机现在没有任何记录，而云端仍有备份。继续上传会把云端也清空。\n\n如果这确实是你想要的，请确认；否则先取消，之后用「从云端拉取」恢复。`,
+                () => { pushToGist({ silent: false, skipConflictCheck: true }); },
+                '仍然清空云端',
+                true
+              );
+              return;
+            }
+
+            // 新设备（没有同步基准）：直接拦住，避免误覆盖
+            if (silent) {
+              syncCfg.pendingPush = false;
+              saveSyncConfig();
+            } else {
+              showToast('本机没有任何账单，已阻止覆盖云端；请先「从云端拉取」', 'error');
+            }
+            return;
+          }
+
+          if (!syncCfg.remoteUpdatedAt) {
+            syncCfg.pendingPush = true;
+            saveSyncConfig();
+            isSyncing = false;
+            updateSyncStatusUI();
+            if (silent) return; // 自动同步不擅自覆盖，等用户手动决定
+            openConfirm(
+              '首次向云端写入',
+              `云端已有备份（更新于 ${formatTimestamp(remote.updatedAt)}），但本机还没有同步基准（新设备，或刚清除过同步配置）。\n\n继续上传会用本机数据覆盖云端，可能丢掉另一台设备上的记录。建议先「从云端拉取」核对。`,
+              () => { pushToGist({ silent: false, skipConflictCheck: true }); },
+              '仍然上传覆盖',
+              true
+            );
+            return;
+          }
+
+          if (remote.updatedAt && new Date(remote.updatedAt).getTime() > new Date(syncCfg.remoteUpdatedAt).getTime()) {
+            syncCfg.pendingPush = true;
+            saveSyncConfig();
+            isSyncing = false;
+            updateSyncStatusUI();
+            if (silent) return; // 自动同步遇到冲突就停在待上传状态，等用户手动决定
+            openConfirm(
+              '云端备份比本机更新',
+              `云端更新时间：${formatTimestamp(remote.updatedAt)}\n本机上次同步：${formatTimestamp(syncCfg.lastSyncedAt)}\n\n继续上传会用本机数据覆盖云端，可能丢掉另一台设备上的记录。建议先「从云端拉取」核对。`,
+              () => { pushToGist({ silent: false, skipConflictCheck: true }); },
+              '仍然上传覆盖',
+              true
+            );
+            return;
+          }
+        }
+      }
+
+      const revisionAtStart = ledgerRevision;
+
+      try {
+        const payload = {
+          app: 'Baseline',
+          schemaVersion: SCHEMA_VERSION,
+          appVersion: APP_VERSION,
+          updatedAt: new Date().toISOString(),
+          settings: state.settings,
+          budgets: state.budgets,
+          records: state.records,
+          noSpendDates: state.noSpendDates
+        };
+
+        const url = isUpdate
+          ? `https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`
+          : 'https://api.github.com/gists';
+
+        const body = {
+          files: {
+            [GIST_FILENAME]: {
+              content: JSON.stringify(payload, null, 2)
+            }
+          }
+        };
+        if (!isUpdate) {
+          body.description = 'Baseline · 每日消费基准线备份（Secret Gist，非加密）';
+          body.public = false;
+        }
+
+        const resp = await fetchWithTimeout(url, {
+          method: isUpdate ? 'PATCH' : 'POST',
+          headers: githubHeaders(true),
+          body: JSON.stringify(body)
+        });
+
+        if (!resp.ok) {
+          // 404 可能是 Gist 被删，也可能是 Token 属于另一个账号：不擅自清配置，先让用户确认
+          if (resp.status === 404 && isUpdate) {
+            isSyncing = false;
+            lastSyncFailed = true;
+            updateSyncStatusUI();
+            if (!silent) {
+              openConfirm(
+                'Gist 无法访问（404）',
+                '可能是 Gist 已被删除，也可能是当前 Token 属于另一个账号、没有这个 Gist 的权限。\n\n如果 Token 填错了，请先修正 Token；确认这个 Gist 再也用不了，再清除本机 Gist ID（清空后下次上传会新建一个）。',
+                () => {
+                  syncCfg.gistId = '';
+                  const gistInput = document.getElementById('syncGistIdInput');
+                  if (gistInput) gistInput.value = '';
+                  saveSyncConfig();
+                  updateSyncStatusUI();
+                  showToast('已清除本机 Gist ID，下次上传会新建', 'success');
+                },
+                '清除 Gist ID',
+                true
+              );
+            }
+            return;
+          }
+          throw new Error(parseGistHttpError(resp.status));
+        }
+
+        const data = await resp.json();
+        if (!syncCfg.gistId && data && data.id) {
+          syncCfg.gistId = data.id;
+          const gistInput = document.getElementById('syncGistIdInput');
+          if (gistInput) gistInput.value = data.id;
+        }
+
+        syncCfg.remoteUpdatedAt = (data && data.updated_at) || new Date().toISOString();
+        syncCfg.lastSyncedAt = new Date().toISOString();
+        // 上传期间又记了新账：保留待传标记并再排一次上传，避免本次结果把新变更“抹掉”
+        if (revisionAtStart === ledgerRevision) {
+          syncCfg.pendingPush = false;
+        } else {
+          syncCfg.pendingPush = true;
+          scheduleAutoPush();
+        }
+        lastSyncFailed = false;
+        saveSyncConfig();
+
+        if (!silent) {
+          showToast(isUpdate ? '已上传备份至 Secret Gist' : '已自动创建 Secret Gist 并完成备份', 'success');
+        }
+      } catch (err) {
+        lastSyncFailed = true;
+        syncCfg.pendingPush = true;
+        saveSyncConfig();
+        if (!silent) {
+          const msg = isAbortError(err)
+            ? '上传超时（15 秒无响应），请检查网络后重试'
+            : (err && err.message ? err.message : '云端上传失败，请检查网络');
+          showToast(msg, 'error');
+        }
+      } finally {
+        isSyncing = false;
+        updateSyncStatusUI();
+      }
+    }
+
+    async function pullFromGist() {
+      if (isSyncing) return;
+      readSyncInputsToConfig();
+
+      if (!syncCfg.token) {
+        showToast('请先填写 GitHub Personal Access Token', 'error');
+        return;
+      }
+      if (!syncCfg.gistId) {
+        showToast('拉取数据需要先填写 Gist ID', 'error');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('当前离线，无法从云端拉取数据', 'error');
+        return;
+      }
+
+      isSyncing = true;
+      lastSyncFailed = false;
+      updateSyncStatusUI();
+
+      try {
+        const resp = await fetchWithTimeout(`https://api.github.com/gists/${encodeURIComponent(syncCfg.gistId)}`, {
+          method: 'GET',
+          headers: githubHeaders(false)
+        });
+
+        if (!resp.ok) {
+          throw new Error(parseGistHttpError(resp.status));
+        }
+
+        const data = await resp.json();
+        const fileObj = data && data.files && data.files[GIST_FILENAME];
+        if (!fileObj) {
+          throw new Error(`该 Gist 中未找到 ${GIST_FILENAME} 备份文件`);
+        }
+
+        let rawContent = fileObj.content;
+        if (fileObj.truncated && fileObj.raw_url) {
+          const rawResp = await fetchWithTimeout(fileObj.raw_url);
+          if (!rawResp.ok) throw new Error('读取完整云端备份内容失败');
+          rawContent = await rawResp.text();
+        }
+
+        let parsed;
+        try {
+          parsed = JSON.parse(rawContent);
+        } catch (e) {
+          throw new Error('云端备份文件内容不是有效的 JSON');
+        }
+
+        const res = validateAndSanitizeState(parsed);
+        if (!res.valid) {
+          throw new Error(`云端数据校验失败：${res.error}`);
+        }
+
+        const skippedTotal = res.skippedRecords + res.skippedZeroDates;
+        const skipMsg = skippedTotal > 0 ? `\n（已自动过滤 ${skippedTotal} 条异常记录）` : '';
+        const updatedHint = parsed.updatedAt ? `\n• 云端更新时间：${formatTimestamp(parsed.updatedAt)}` : '';
+
+        isSyncing = false;
+        updateSyncStatusUI();
+
+        openConfirm(
+          '确认从云端拉取覆盖',
+          `即将使用云端 Gist 备份覆盖本地账本：\n• 有效记录：${res.state.records.length} 笔\n• 零消费打卡：${res.state.noSpendDates.length} 天${updatedHint}${skipMsg}\n\n覆盖前会自动导出一份本机快照 JSON，确定继续吗？`,
+          () => {
+            exportSnapshot('before-pull');
+            state = res.state;
+            undoStack = [];
+            cancelEditMode();
+            saveLedgerState(false);
+            syncCfg.remoteUpdatedAt = (data && data.updated_at) || syncCfg.remoteUpdatedAt;
+            syncCfg.lastSyncedAt = new Date().toISOString();
+            syncCfg.pendingPush = false;
+            lastSyncFailed = false;
+            saveSyncConfig();
+            closeAllModals();
+            renderAll();
+            showToast(`已从云端恢复 ${state.records.length} 笔记录`, 'success');
+          },
+          '确认覆盖',
+          true
+        );
+        return;
+      } catch (err) {
+        lastSyncFailed = true;
+        showToast(isAbortError(err)
+          ? '拉取超时（15 秒无响应），请检查网络后重试'
+          : (err && err.message ? err.message : '从云端拉取失败'), 'error');
+      } finally {
+        isSyncing = false;
+        updateSyncStatusUI();
+      }
+    }
+
+    document.getElementById('openSyncBtn').addEventListener('click', () => {
+      document.getElementById('syncTokenInput').value = syncCfg.token;
+      document.getElementById('syncTokenInput').type = 'password';
+      document.getElementById('toggleTokenVisBtn').textContent = '显示';
+      document.getElementById('syncGistIdInput').value = syncCfg.gistId;
+      document.getElementById('syncAutoCheck').checked = syncCfg.autoSync;
+      document.getElementById('syncRememberCheck').checked = Boolean(syncCfg.rememberToken);
+      updateSyncStatusUI();
+      openModal(syncModal, '#syncTokenInput');
+    });
+
+    document.getElementById('toggleTokenVisBtn').addEventListener('click', () => {
+      const inp = document.getElementById('syncTokenInput');
+      const btn = document.getElementById('toggleTokenVisBtn');
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      btn.textContent = isPwd ? '隐藏' : '显示';
+    });
+
+    document.getElementById('copyGistIdBtn').addEventListener('click', async () => {
+      const val = document.getElementById('syncGistIdInput').value.trim();
+      if (!val) {
+        showToast('暂无可复制的 Gist ID', 'error');
+        return;
+      }
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(val);
+          ok = true;
+        }
+      } catch (e) {}
+      if (!ok) ok = copyTextFallback(val);
+      showToast(ok ? '已复制 Gist ID' : '复制失败，请手动选中复制', ok ? 'success' : 'error');
+    });
+
+    document.getElementById('syncTokenInput').addEventListener('change', readSyncInputsToConfig);
+    document.getElementById('syncGistIdInput').addEventListener('change', readSyncInputsToConfig);
+    document.getElementById('syncAutoCheck').addEventListener('change', readSyncInputsToConfig);
+    document.getElementById('syncRememberCheck').addEventListener('change', readSyncInputsToConfig);
+
+    document.getElementById('gistPushBtn').addEventListener('click', () => {
+      readSyncInputsToConfig();
+      pushToGist({ silent: false });
+    });
+
+    document.getElementById('gistPullBtn').addEventListener('click', () => {
+      pullFromGist();
+    });
+
+    document.getElementById('gistClearCfgBtn').addEventListener('click', () => {
+      openConfirm(
+        '清除本机云同步配置',
+        '仅清除保存在本机的 GitHub Token 与 Gist ID，不会删除本地账单，也不会删除云端 Gist。确定清除吗？',
+        () => {
+          if (autoSyncTimer) clearTimeout(autoSyncTimer);
+          syncCfg = { token: '', gistId: '', autoSync: false, lastSyncedAt: null, pendingPush: false, rememberToken: false, remoteUpdatedAt: null };
+          lastSyncFailed = false;
+          saveSyncConfig();
+          try { sessionStorage.removeItem(SYNC_TOKEN_SESSION_KEY); } catch (e) {}
+          document.getElementById('syncTokenInput').value = '';
+          document.getElementById('syncGistIdInput').value = '';
+          document.getElementById('syncAutoCheck').checked = false;
+          document.getElementById('syncRememberCheck').checked = false;
+          updateSyncStatusUI();
+          showToast('本机云同步配置已清除', 'success');
+        },
+        '确认清除',
+        true
+      );
+    });
+
+    window.addEventListener('online', () => {
+      updateSyncStatusUI();
+      if (syncCfg.token && syncCfg.autoSync && syncCfg.pendingPush) {
+        pushToGist({ silent: true });
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      updateSyncStatusUI();
+    });
+
+    // =========================================
+    // 9. 跨午夜自动日期切换守护
+    // =========================================
+    function checkMidnightRollover() {
+      const nowToday = getTodayStr();
+      if (nowToday !== lastKnownToday) {
+        const wasOnOldToday = (selectedDate === lastKnownToday);
+        lastKnownToday = nowToday;
+        if (wasOnOldToday) {
+          const tObj = parseDateStr(nowToday);
+          selectedDate = nowToday;
+          viewYear = tObj.y;
+          viewMonth = tObj.m;
+        }
+        renderAll();
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkMidnightRollover();
+    });
+    window.addEventListener('focus', checkMidnightRollover);
+    setInterval(checkMidnightRollover, 60000);
+
+    // =========================================
+    // 10. O(N) 按日聚合 Map、退款关联 Map 与连续打卡计算
+    // =========================================
+    function buildRefundMap() {
+      const map = new Map();
+      for (const r of state.records) {
+        if (r.type === 'refund' && r.refundOf) {
+          let entry = map.get(r.refundOf);
+          if (!entry) {
+            entry = { totalRefunded: 0, refunds: [] };
+            map.set(r.refundOf, entry);
+          }
+          entry.totalRefunded = Math.round((entry.totalRefunded + r.amount) * 100) / 100;
+          entry.refunds.push(r);
+        }
+      }
+      return map;
+    }
+
+    function buildDailyMap() {
+      const map = new Map();
+      for (const d of state.noSpendDates) {
+        map.set(d, { dailySpend: 0, fixedSpend: 0, refundTotal: 0, expenseCount: 0, isNoSpend: true });
+      }
+      for (const r of state.records) {
+        let entry = map.get(r.date);
+        if (!entry) {
+          entry = { dailySpend: 0, fixedSpend: 0, refundTotal: 0, expenseCount: 0, isNoSpend: false };
+          map.set(r.date, entry);
+        }
+        if (r.type === 'refund') {
+          // 退款到账日：记录退款总额供副标签展示，但不计入当日消费、不算打卡、不清除零消费
+          entry.refundTotal = Math.round((entry.refundTotal + r.amount) * 100) / 100;
+        } else {
+          if (r.excludeHeatmap) {
+            entry.fixedSpend += r.amount;
+          } else {
+            entry.dailySpend += r.amount;
+            // 只有「日常支出」才清除零消费标记：有房租等固定支出的日子仍可算零日常消费
+            entry.isNoSpend = false;
+          }
+          entry.expenseCount += 1;
+        }
+      }
+      // 消除浮点累加误差
+      for (const entry of map.values()) {
+        entry.dailySpend = Math.round(entry.dailySpend * 100) / 100;
+        entry.fixedSpend = Math.round(entry.fixedSpend * 100) / 100;
+        entry.refundTotal = Math.round(entry.refundTotal * 100) / 100;
+      }
+      return map;
+    }
+
+    function calcStreak(dailyMap) {
+      const todayStr = getTodayStr();
+      const tObj = parseDateStr(todayStr);
+      const cur = new Date(tObj.y, tObj.m - 1, tObj.d);
+
+      const isChecked = (dStr) => {
+        const info = dailyMap.get(dStr);
+        return Boolean(info && (info.isNoSpend || info.expenseCount > 0));
+      };
+
+      if (!isChecked(todayStr)) cur.setDate(cur.getDate() - 1);
+
+      let streak = 0;
+      while (true) {
+        const dStr = formatDateStr(cur.getFullYear(), cur.getMonth() + 1, cur.getDate());
+        if (isChecked(dStr)) {
+          streak++;
+          cur.setDate(cur.getDate() - 1);
+        } else {
+          break;
+        }
+      }
+      return streak;
+    }
+
+    // =========================================
+    // 11. 渲染函数群
+    // =========================================
+    function buildRecordMap() {
+      const map = new Map();
+      for (const r of state.records) map.set(r.id, r);
+      return map;
+    }
+
+    function renderAll() {
+      const dailyMap = buildDailyMap();
+      const refundMap = buildRefundMap();
+      const recordById = buildRecordMap();
+      renderDashboard(dailyMap, recordById);
+      renderEntryUI();
+      renderHeatmap(dailyMap);
+      renderLedger(refundMap, recordById);
+      renderReview(recordById);
+      updateSyncStatusUI();
+      renderExportReminder();
+    }
+
+    function renderDashboard(dailyMap, recordById) {
+      const todayStr = getTodayStr();
+      const todayObj = parseDateStr(todayStr);
+      const monthlyBudget = getMonthlyBudget(todayObj.y, todayObj.m);
+      const dailyBudget = getDailyBudget(todayObj.y, todayObj.m);
+      const budgetReady = monthlyBudget > 0;
+
+      const info = dailyMap.get(todayStr) || { dailySpend: 0, fixedSpend: 0, refundTotal: 0, expenseCount: 0, isNoSpend: false };
+
+      document.getElementById('dashDateLabel').textContent = '今日日常';
+      document.getElementById('dashDailySpent').textContent = formatMoney(info.dailySpend);
+      document.getElementById('dashDailyRef').textContent = budgetReady
+        ? `日基准 ${formatMoney(dailyBudget)}`
+        : '本月未设预算';
+
+      const fixedSub = document.getElementById('dashFixedSub');
+      if (info.fixedSpend > 0) {
+        fixedSub.textContent = `另含固定支出 ${formatMoney(info.fixedSpend)}`;
+        fixedSub.classList.add('visible');
+      } else {
+        fixedSub.classList.remove('visible');
+      }
+
+      const refundSub = document.getElementById('dashRefundSub');
+      if (info.refundTotal > 0) {
+        refundSub.textContent = `今日退款到账 -${formatMoney(info.refundTotal)}`;
+        refundSub.classList.add('visible');
+      } else {
+        refundSub.classList.remove('visible');
+      }
+
+      const pill = document.getElementById('dashStatusPill');
+      if (info.isNoSpend) {
+        pill.textContent = '零消费';
+        pill.className = 'status-pill nospend';
+      } else if (info.expenseCount === 0) {
+        pill.textContent = '未打卡';
+        pill.className = 'status-pill empty';
+      } else if (!budgetReady) {
+        // 没有预算就不判断超支，只说明已经记过账
+        pill.textContent = '已记账';
+        pill.className = 'status-pill empty';
+      } else if (info.dailySpend <= dailyBudget) {
+        pill.textContent = '预算内';
+        pill.className = 'status-pill good';
+      } else if (info.dailySpend <= dailyBudget * 1.5) {
+        pill.textContent = '轻微超支';
+        pill.className = 'status-pill warn';
+      } else {
+        pill.textContent = '已超支';
+        pill.className = 'status-pill danger';
+      }
+
+      const curMonthPrefix = `${todayObj.y}-${String(todayObj.m).padStart(2, '0')}-`;
+      let monthDailySpend = 0;
+      let monthDailyRefundTotal = 0;
+      for (const r of state.records) {
+        if (!r.date.startsWith(curMonthPrefix)) continue;
+        if (r.type === 'refund') {
+          const orig = r.refundOf ? recordById.get(r.refundOf) : null;
+          if (!orig || !orig.excludeHeatmap) {
+            monthDailyRefundTotal += r.amount;
+          }
+        } else if (!r.excludeHeatmap) {
+          monthDailySpend += r.amount;
+        }
+      }
+
+      const monthNetDaily = Math.round((monthDailySpend - monthDailyRefundTotal) * 100) / 100;
+      const daysInCurMonth = new Date(todayObj.y, todayObj.m, 0).getDate();
+      const remainDays = Math.max(1, daysInCurMonth - todayObj.d + 1);
+      const remainBudget = monthlyBudget - monthNetDaily;
+
+      const avgEl = document.getElementById('dashRemainAvg');
+      const daysEl = document.getElementById('dashRemainDays');
+      const remainLabelEl = document.getElementById('dashRemainLabel');
+      // 月初收到上月退款时净支出可能为负，这里统一截断，避免出现「已用 -7%」
+      const spentPct = budgetReady ? Math.max(0, Math.round((monthNetDaily / monthlyBudget) * 100)) : 0;
+      if (!budgetReady) {
+        remainLabelEl.textContent = '本月预算';
+        avgEl.textContent = '未设置';
+        avgEl.className = 'kpi-value num';
+        daysEl.textContent = '点此填写本月预算';
+      } else if (remainBudget < 0) {
+        remainLabelEl.textContent = '本月已超支';
+        avgEl.textContent = formatMoney(Math.abs(remainBudget));
+        avgEl.className = 'kpi-value num danger';
+        daysEl.textContent = `已用 ${spentPct}% · 余 ${remainDays} 天`;
+      } else {
+        remainLabelEl.textContent = '本月剩余日均';
+        avgEl.textContent = formatMoney(remainBudget / remainDays);
+        avgEl.className = 'kpi-value num';
+        daysEl.textContent = `余 ${remainDays} 天 · 已用 ${spentPct}%`;
+      }
+
+      document.getElementById('dashStreak').textContent = `${calcStreak(dailyMap)} 天`;
+
+      const pct = budgetReady ? Math.max(0, (monthNetDaily / monthlyBudget) * 100) : 0;
+      document.getElementById('dashMonthLabel').textContent = `${todayObj.m}月净日常`;
+      const monthDailyEl = document.getElementById('dashMonthDaily');
+      monthDailyEl.textContent = monthNetDaily < 0
+        ? `-${formatMoney(Math.abs(monthNetDaily))}`
+        : formatMoney(monthNetDaily);
+      monthDailyEl.classList.toggle('over-budget', budgetReady && monthNetDaily > monthlyBudget);
+      document.getElementById('dashMonthPct').textContent = budgetReady ? `(${Math.round(pct)}%)` : '(未设预算)';
+      document.getElementById('dashMonthRefundHint').textContent = monthDailyRefundTotal > 0
+        ? `含退款冲减 -${formatMoney(monthDailyRefundTotal)}（按到账日）`
+        : '';
+      document.getElementById('dashMonthBudget').textContent = budgetReady
+        ? `¥${monthlyBudget.toLocaleString('zh-CN')}`
+        : '未设置';
+
+      const fill = document.getElementById('dashProgressFill');
+      fill.className = 'progress-fill';
+      if (budgetReady) {
+        fill.style.width = `${Math.min(100, pct)}%`;
+        if (monthNetDaily > monthlyBudget) fill.classList.add('danger');
+        else if (pct >= 80) fill.classList.add('warn');
+      } else {
+        fill.style.width = '0%';
+      }
+
+      // 时间进度参照线：已过天数占比，用来判断“花超了”还是“花快了”
+      const pace = Math.min(100, (todayObj.d / daysInCurMonth) * 100);
+      const paceMarker = document.getElementById('dashPaceMarker');
+      paceMarker.style.left = `${pace}%`;
+      paceMarker.style.display = budgetReady ? '' : 'none';
+      paceMarker.title = `按时间进度应不超过 ${Math.round(pace)}%`;
+
+      const progressRole = document.getElementById('dashProgressRole');
+      progressRole.setAttribute('aria-valuenow', String(budgetReady ? Math.min(100, Math.round(pct)) : 0));
+      progressRole.setAttribute('aria-valuetext', budgetReady
+        ? `本月日常已花 ${formatMoney(monthNetDaily)}，月预算 ${formatMoney(monthlyBudget)}，占 ${Math.round(pct)}%`
+        : `本月日常已花 ${formatMoney(monthNetDaily)}，尚未设置预算`);
+    }
+
+    function renderEntryUI() {
+      const todayStr = getTodayStr();
+      document.getElementById('activeDateText').textContent = selectedDate;
+      const badge = document.getElementById('activeDateBadge');
+      const backBtn = document.getElementById('backTodayBtn');
+
+      if (selectedDate === todayStr) {
+        badge.textContent = '今天';
+        badge.className = 'date-badge';
+        backBtn.classList.add('hidden');
+      } else {
+        badge.textContent = '补卡模式';
+        badge.className = 'date-badge past';
+        backBtn.classList.remove('hidden');
+      }
+
+      const isZero = state.noSpendDates.includes(selectedDate);
+      const nsBtn = document.getElementById('noSpendBtn');
+      const nsIcon = document.getElementById('noSpendIcon');
+      const nsText = document.getElementById('noSpendText');
+      if (isZero) {
+        nsBtn.classList.add('checked');
+        nsIcon.textContent = '🎉';
+        nsText.textContent = '已打卡零消费';
+      } else {
+        nsBtn.classList.remove('checked');
+        nsIcon.textContent = '🌿';
+        nsText.textContent = selectedDate === todayStr ? '今日零消费打卡' : '该日零消费打卡';
+      }
+
+      document.getElementById('editBanner').classList.toggle('visible', editingId !== null);
+      document.getElementById('submitBtn').textContent = editingId !== null ? '保存修改' : '记一笔';
+
+      renderCategoryAndNatureUI();
+    }
+
+    function renderCategoryAndNatureUI() {
+      document.querySelectorAll('.tier-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.nature === currentNature);
+      });
+      document.querySelectorAll('.cat-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cat === currentCategory);
+      });
+
+      const catObj = CAT_MAP[currentCategory] || CATEGORIES[0];
+      const natureObj = NATURES[currentNature] || NATURES.necessary;
+      const combo = document.getElementById('comboIndicator');
+      combo.textContent = `${natureObj.label} · ${catObj.name}`;
+      combo.className = `combo-indicator ${currentNature}`;
+    }
+
+    function initCategoryGrid() {
+      const grid = document.getElementById('categoryGrid');
+      grid.innerHTML = '';
+      CATEGORIES.forEach(cat => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cat-chip';
+        btn.dataset.cat = cat.id;
+        btn.innerHTML = `<span class="emoji" aria-hidden="true">${cat.emoji}</span><span>${cat.name}</span>`;
+        btn.addEventListener('click', () => {
+          currentCategory = cat.id;
+          // 用户手动选过性质后，切换分类不再覆盖它
+          if (!isNatureManuallySet) currentNature = cat.defaultNature;
+          renderCategoryAndNatureUI();
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderHeatmap(dailyMap) {
+      const todayStr = getTodayStr();
+      document.getElementById('heatmapMonthLabel').textContent = `${viewYear}年${String(viewMonth).padStart(2, '0')}月`;
+      const grid = document.getElementById('calendarGrid');
+      grid.innerHTML = '';
+
+      const firstDay = new Date(viewYear, viewMonth - 1, 1);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+      const baseline = getDailyBudget(viewYear, viewMonth);
+      const monthBudget = getMonthlyBudget(viewYear, viewMonth);
+      const budgetReady = baseline > 0;
+
+      for (let i = 0; i < startOffset; i++) {
+        const slot = document.createElement('div');
+        slot.className = 'cal-slot-empty';
+        slot.setAttribute('aria-hidden', 'true');
+        grid.appendChild(slot);
+      }
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dStr = formatDateStr(viewYear, viewMonth, d);
+        const isFuture = dStr > todayStr;
+        const isToday = dStr === todayStr;
+        const isSelected = dStr === selectedDate;
+        const info = dailyMap.get(dStr);
+
+        let lv = 'lv-empty';
+        let amtTxt = '';
+        let statusDesc = '未打卡';
+
+        if (!isFuture && info) {
+          if (info.isNoSpend) {
+            lv = 'lv-nospend';
+            amtTxt = '¥0';
+            statusDesc = '零消费日';
+          } else if (info.expenseCount > 0) {
+            if (!budgetReady) {
+              // 没设预算时只显示金额，不判断超支
+              lv = 'lv-neutral';
+              statusDesc = '已记账（未设预算）';
+            } else if (info.dailySpend <= baseline) { lv = 'lv-good'; statusDesc = '预算内'; }
+            else if (info.dailySpend <= baseline * 1.5) { lv = 'lv-warn'; statusDesc = '轻微超支'; }
+            else { lv = 'lv-danger'; statusDesc = '已超支'; }
+            amtTxt = info.dailySpend > 0 ? ('¥' + formatShortMoney(info.dailySpend)) : '固定';
+          } else if (info.refundTotal > 0) {
+            amtTxt = '退款';
+            statusDesc = `未打卡，退款到账 ${formatMoney(info.refundTotal)}`;
+          }
+        }
+
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = `cal-cell ${lv}${isSelected ? ' selected' : ''}`;
+        if (isSelected) cell.setAttribute('aria-current', 'true');
+        if (isFuture) {
+          cell.disabled = true;
+          cell.setAttribute('aria-label', `${dStr} 未来日期`);
+        } else {
+          const extra = [];
+          if (info && info.fixedSpend > 0) extra.push(`固定支出 ${formatMoney(info.fixedSpend)}`);
+          if (info && info.refundTotal > 0 && info.expenseCount > 0) extra.push(`退款到账 ${formatMoney(info.refundTotal)}`);
+          const spendDesc = info && info.dailySpend > 0 ? ` 日常 ${formatMoney(info.dailySpend)}` : '';
+          cell.setAttribute('aria-label', `${dStr} ${statusDesc}${spendDesc}${extra.length ? '，' + extra.join('，') : ''}`);
+          cell.addEventListener('click', () => {
+            selectedDate = dStr;
+            if (editingId !== null) cancelEditMode();
+            renderAll();
+          });
+        }
+        cell.title = cell.getAttribute('aria-label');
+
+        cell.innerHTML = `
+          <span class="cal-day num">${d}${isToday ? '<i class="today-dot" aria-hidden="true"></i>' : ''}</span>
+          ${!isFuture && info && info.fixedSpend > 0 ? '<i class="fixed-dot" aria-hidden="true" title="含固定支出"></i>' : ''}
+          <span class="cal-amt num">${amtTxt}</span>
+        `;
+        grid.appendChild(cell);
+      }
+
+      const note = document.getElementById('heatmapBudgetNote');
+      if (note) {
+        if (budgetReady) {
+          note.classList.remove('warn');
+          note.textContent = `本月预算 ¥${monthBudget.toLocaleString('zh-CN')}，折算日基准 ${formatMoney(baseline)}`;
+        } else {
+          note.classList.add('warn');
+          note.textContent = '本月未设置预算：热力图只显示金额、不判断超支。点「预算」卡填写后即可着色。';
+        }
+      }
+    }
+
+    function renderLedger(refundMap, recordById) {
+      const todayStr = getTodayStr();
+      const listEl = document.getElementById('expenseList');
+      const items = state.records
+        .filter(r => r.date === selectedDate)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      const isZero = state.noSpendDates.includes(selectedDate);
+
+      document.getElementById('tabDetailsBtn').textContent =
+        `${selectedDate === todayStr ? '今日' : selectedDate.slice(5)}明细 (${items.length})`;
+
+      if (items.length === 0) {
+        listEl.innerHTML = isZero
+          ? `<div class="empty-state">🌿 当天已完成「零消费打卡」，完美守住消费基准线！</div>`
+          : `<div class="empty-state">当天暂无消费记录，可在左侧记一笔或打卡零消费</div>`;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      items.forEach(item => {
+        const cat = CAT_MAP[item.category] || CAT_MAP.other;
+        const nat = NATURES[item.nature] || NATURES.optimizable;
+        const row = document.createElement('div');
+        const isRefund = item.type === 'refund';
+        row.className = `expense-item ${isRefund ? 'is-refund' : ''}`;
+
+        if (isRefund) {
+          const orig = item.refundOf ? recordById.get(item.refundOf) : null;
+          row.innerHTML = `
+            <div class="exp-left">
+              <div class="exp-icon" aria-hidden="true">↩️</div>
+              <div class="exp-info">
+                <div class="exp-title-row">
+                  <span>${cat.name}</span>
+                  <span class="refund-badge">退款到账</span>
+                  <span class="tier-badge ${item.nature}">${nat.short}</span>
+                </div>
+                ${orig ? `<button type="button" class="orig-link-btn" data-jump-date="${orig.date}">关联原单：${orig.date} (${formatMoney(orig.amount)})</button>` : ''}
+                ${item.note ? `<div class="exp-note">${escapeHtml(item.note)}</div>` : ''}
+              </div>
+            </div>
+            <div class="exp-right">
+              <span class="exp-amount refund-amt num">-${formatMoney(item.amount)}</span>
+              <button type="button" class="item-act-btn del del-btn" aria-label="删除退款记录">✕</button>
+            </div>
+          `;
+          const jumpBtn = row.querySelector('[data-jump-date]');
+          if (jumpBtn) {
+            jumpBtn.addEventListener('click', () => jumpToDate(jumpBtn.dataset.jumpDate));
+          }
+          row.querySelector('.del-btn').addEventListener('click', () => deleteRecord(item.id));
+        } else {
+          const refInfo = refundMap.get(item.id);
+          const refundedAmt = refInfo ? refInfo.totalRefunded : 0;
+          const remaining = Math.round((item.amount - refundedAmt) * 100) / 100;
+          const refundTag = refundedAmt > 0
+            ? `<span class="refund-badge">${remaining <= 0 ? '已全额退款' : '已退 ' + formatMoney(refundedAmt)}</span>`
+            : '';
+
+          row.innerHTML = `
+            <div class="exp-left">
+              <div class="exp-icon" aria-hidden="true">${cat.emoji}</div>
+              <div class="exp-info">
+                <div class="exp-title-row">
+                  <span>${cat.name}</span>
+                  <span class="tier-badge ${item.nature}">${nat.short}</span>
+                  ${item.excludeHeatmap ? '<span class="excluded-badge">固定支出</span>' : ''}
+                  ${refundTag}
+                </div>
+                ${item.note ? `<div class="exp-note">${escapeHtml(item.note)}</div>` : ''}
+              </div>
+            </div>
+            <div class="exp-right">
+              <span class="exp-amount num">${formatMoney(item.amount)}</span>
+              ${remaining > 0 ? `<button type="button" class="item-act-btn refund-act" aria-label="为 ${cat.name} 登记退款">退款</button>` : ''}
+              <button type="button" class="item-act-btn edit-btn" aria-label="编辑 ${cat.name} ${item.amount}元">✎</button>
+              <button type="button" class="item-act-btn del del-btn" aria-label="删除 ${cat.name} ${item.amount}元">✕</button>
+            </div>
+          `;
+
+          const refBtn = row.querySelector('.refund-act');
+          if (refBtn) refBtn.addEventListener('click', () => openRefundModal(item.id));
+          row.querySelector('.edit-btn').addEventListener('click', () => startEditRecord(item));
+          row.querySelector('.del-btn').addEventListener('click', () => deleteRecord(item.id));
+        }
+
+        listEl.appendChild(row);
+      });
+    }
+
+    function renderReview(recordById) {
+      const monthPrefix = `${viewYear}-${String(viewMonth).padStart(2, '0')}-`;
+      const mRecords = state.records.filter(r => r.date.startsWith(monthPrefix));
+      const mNoSpends = state.noSpendDates.filter(d => d.startsWith(monthPrefix));
+
+      document.getElementById('tabReviewBtn').textContent = `${viewMonth}月复盘`;
+
+      let dailySpend = 0;
+      let fixedTotal = 0;
+      let dailyRefundTotal = 0;
+      let fixedRefundTotal = 0;
+      let monthRefundTotal = 0;
+      let monthRefundCount = 0;
+
+      const tierStats = {
+        necessary: { net: 0, refunded: 0, cnt: 0 },
+        optimizable: { net: 0, refunded: 0, cnt: 0 },
+        unnecessary: { net: 0, refunded: 0, cnt: 0 }
+      };
+
+      for (const r of mRecords) {
+        const t = tierStats[r.nature] ? r.nature : 'optimizable';
+        if (r.type === 'refund') {
+          monthRefundTotal += r.amount;
+          monthRefundCount += 1;
+          const orig = r.refundOf ? recordById.get(r.refundOf) : null;
+          if (orig && orig.excludeHeatmap) fixedRefundTotal += r.amount;
+          else dailyRefundTotal += r.amount;
+          tierStats[t].net -= r.amount;
+          tierStats[t].refunded += r.amount;
+        } else {
+          if (r.excludeHeatmap) fixedTotal += r.amount;
+          else dailySpend += r.amount;
+          tierStats[t].net += r.amount;
+          tierStats[t].cnt += 1;
+        }
+      }
+
+      const netDailyTotal = Math.round((dailySpend - dailyRefundTotal) * 100) / 100;
+      const netFixedTotal = Math.round((fixedTotal - fixedRefundTotal) * 100) / 100;
+      const todayObj = parseDateStr(getTodayStr());
+      const daysInViewMonth = new Date(viewYear, viewMonth, 0).getDate();
+      const elapsedDays = (viewYear === todayObj.y && viewMonth === todayObj.m)
+        ? Math.max(1, todayObj.d)
+        : daysInViewMonth;
+
+      const fmtSigned = (v) => v < 0 ? `-${formatMoney(Math.abs(v))}` : formatMoney(v);
+
+      document.getElementById('revDailyTotal').textContent = fmtSigned(netDailyTotal);
+      document.getElementById('revFixedTotal').textContent = fmtSigned(netFixedTotal);
+      document.getElementById('revNoSpend').textContent = `${mNoSpends.length} 天`;
+      document.getElementById('revDailyAvg').textContent = fmtSigned(netDailyTotal / elapsedDays);
+
+      const refBanner = document.getElementById('reviewRefundBanner');
+      if (monthRefundCount > 0) {
+        document.getElementById('reviewRefundText').textContent = `本月到账退款 ${monthRefundCount} 笔，共冲减支出`;
+        document.getElementById('reviewRefundTotal').textContent = `-${formatMoney(monthRefundTotal)}`;
+        refBanner.classList.add('visible');
+      } else {
+        refBanner.classList.remove('visible');
+      }
+
+      // 防负值破图：堆叠比例条仅按 Math.max(0, net) 占比
+      const posNec = Math.max(0, tierStats.necessary.net);
+      const posOpt = Math.max(0, tierStats.optimizable.net);
+      const posUnn = Math.max(0, tierStats.unnecessary.net);
+      const posSum = posNec + posOpt + posUnn;
+      const pctOf = (v) => posSum > 0 ? (v / posSum) * 100 : 0;
+
+      document.getElementById('segNecessary').style.width = `${pctOf(posNec)}%`;
+      document.getElementById('segOptimizable').style.width = `${pctOf(posOpt)}%`;
+      document.getElementById('segUnnecessary').style.width = `${pctOf(posUnn)}%`;
+
+      document.getElementById('tcNecPct').textContent = `${Math.round(pctOf(posNec))}%`;
+      document.getElementById('tcNecAmt').textContent = fmtSigned(tierStats.necessary.net);
+      document.getElementById('tcNecCnt').textContent = tierStats.necessary.refunded > 0
+        ? `${tierStats.necessary.cnt} 笔 · 退${formatShortMoney(tierStats.necessary.refunded)}`
+        : `${tierStats.necessary.cnt} 笔`;
+
+      document.getElementById('tcOptPct').textContent = `${Math.round(pctOf(posOpt))}%`;
+      document.getElementById('tcOptAmt').textContent = fmtSigned(tierStats.optimizable.net);
+      document.getElementById('tcOptCnt').textContent = tierStats.optimizable.refunded > 0
+        ? `${tierStats.optimizable.cnt} 笔 · 退${formatShortMoney(tierStats.optimizable.refunded)}`
+        : `${tierStats.optimizable.cnt} 笔`;
+
+      document.getElementById('tcUnnPct').textContent = `${Math.round(pctOf(posUnn))}%`;
+      document.getElementById('tcUnnAmt').textContent = fmtSigned(tierStats.unnecessary.net);
+      document.getElementById('tcUnnCnt').textContent = tierStats.unnecessary.refunded > 0
+        ? `${tierStats.unnecessary.cnt} 笔 · 退${formatShortMoney(tierStats.unnecessary.refunded)}`
+        : `${tierStats.unnecessary.cnt} 笔`;
+
+      document.querySelectorAll('.tier-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.filter === reviewFilter);
+      });
+
+      const resetBtn = document.getElementById('resetFilterBtn');
+      const hintEl = document.getElementById('reviewFilterHint');
+      if (reviewFilter === 'all') {
+        hintEl.textContent = '显示全部消费类型排行（点击上方卡片筛选）';
+        resetBtn.classList.remove('visible');
+      } else {
+        hintEl.textContent = `当前筛选：${NATURES[reviewFilter].label}`;
+        resetBtn.classList.add('visible');
+      }
+
+      const filtered = reviewFilter === 'all' ? mRecords : mRecords.filter(r => r.nature === reviewFilter);
+      const barsEl = document.getElementById('reviewCatBars');
+
+      if (filtered.length === 0) {
+        barsEl.innerHTML = `<div class="empty-state">当前筛选条件下暂无数据</div>`;
+        return;
+      }
+
+      const catAgg = {};
+      for (const r of filtered) {
+        if (!catAgg[r.category]) catAgg[r.category] = { net: 0, refunded: 0, cnt: 0 };
+        if (r.type === 'refund') {
+          catAgg[r.category].net -= r.amount;
+          catAgg[r.category].refunded += r.amount;
+        } else {
+          catAgg[r.category].net += r.amount;
+          catAgg[r.category].cnt += 1;
+        }
+      }
+
+      const sorted = Object.entries(catAgg).sort((a, b) => b[1].net - a[1].net);
+      const posCatSum = sorted.reduce((s, [, info]) => s + Math.max(0, info.net), 0);
+      const barColor = reviewFilter === 'all' ? 'var(--primary)' : NATURES[reviewFilter].colorVar;
+
+      barsEl.innerHTML = '';
+      sorted.forEach(([catId, info]) => {
+        const cat = CAT_MAP[catId] || CAT_MAP.other;
+        const posVal = Math.max(0, info.net);
+        const p = posCatSum > 0 ? ((posVal / posCatSum) * 100).toFixed(1) : '0.0';
+        const refundNote = info.refunded > 0 ? ` <span style="color:var(--hm-nospend)">(含退款 -${formatMoney(info.refunded)})</span>` : '';
+        const row = document.createElement('div');
+        row.className = 'cat-bar-row';
+        row.innerHTML = `
+          <div class="cat-bar-meta">
+            <span>${cat.emoji} ${cat.name} <span style="color:var(--text-light)">(${info.cnt}笔)</span>${refundNote}</span>
+            <span class="num"><strong>${fmtSigned(info.net)}</strong> <span style="color:var(--text-light)">${p}%</span></span>
+          </div>
+          <div class="cat-bar-track">
+            <div class="cat-bar-fill" style="width:${p}%; background:${barColor};"></div>
+          </div>
+        `;
+        barsEl.appendChild(row);
+      });
+    }
+
+    // =========================================
+    // 12. 表单交互、算式快捷输入与 CRUD
+    // =========================================
+    const amountInput = document.getElementById('amountInput');
+    const calcPreview = document.getElementById('calcPreview');
+    const amountErrorMsg = document.getElementById('amountErrorMsg');
+    const excludeCheck = document.getElementById('excludeHeatmapCheck');
+
+    function updateCalcPreview() {
+      const val = amountInput.value.trim();
+      amountErrorMsg.textContent = '';
+
+      if (!val) {
+        calcPreview.className = 'calc-preview num';
+        return;
+      }
+
+      // 输入过程中保持宽容：只有算式完整时才显示预览，不闪错误（提交时再严格校验）
+      const hasOperator = /[+\-*×−－]/.test(val);
+      const res = hasOperator ? evaluateAmountExpression(val) : null;
+      if (res && res.ok) {
+        calcPreview.textContent = `= ${formatMoney(res.value)}`;
+        calcPreview.className = 'calc-preview num visible';
+      } else {
+        calcPreview.className = 'calc-preview num';
+      }
+    }
+
+    amountInput.addEventListener('input', updateCalcPreview);
+
+    document.querySelectorAll('.op-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const op = btn.dataset.op;
+        const start = amountInput.selectionStart ?? amountInput.value.length;
+        const end = amountInput.selectionEnd ?? amountInput.value.length;
+        const cur = amountInput.value;
+        amountInput.value = cur.slice(0, start) + op + cur.slice(end);
+        const nextPos = start + op.length;
+        amountInput.focus();
+        amountInput.setSelectionRange(nextPos, nextPos);
+        updateCalcPreview();
+      });
+    });
+
+    document.querySelectorAll('.tier-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        isNatureManuallySet = true;
+        currentNature = btn.dataset.nature;
+        renderCategoryAndNatureUI();
+      });
+    });
+
+    // 提交后与取消编辑后的复位逻辑完全一致，合并为一处
+    function resetForm() {
+      editingId = null;
+      isNatureManuallySet = false;
+      amountInput.value = '';
+      document.getElementById('noteInput').value = '';
+      excludeCheck.checked = false;
+      calcPreview.className = 'calc-preview num';
+      amountErrorMsg.textContent = '';
+    }
+
+    const resetFormAfterSubmit = resetForm;
+    const cancelEditMode = resetForm;
+
+    function startEditRecord(item) {
+      editingId = item.id;
+      currentNature = item.nature;
+      currentCategory = item.category;
+      isNatureManuallySet = true;
+
+      amountInput.value = String(item.amount);
+      document.getElementById('noteInput').value = item.note || '';
+      excludeCheck.checked = Boolean(item.excludeHeatmap);
+      updateCalcPreview();
+      renderEntryUI();
+      amountInput.focus();
+      // 手机上编辑表单在屏幕外，必须滚动过去，否则用户会以为点击没反应
+      const formEl = document.getElementById('expenseForm');
+      if (formEl && typeof formEl.scrollIntoView === 'function') {
+        formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    document.getElementById('cancelEditBtn').addEventListener('click', () => {
+      cancelEditMode();
+      renderEntryUI();
+    });
+
+    function removeNoSpend(dateStr) {
+      const idx = state.noSpendDates.indexOf(dateStr);
+      if (idx !== -1) state.noSpendDates.splice(idx, 1);
+    }
+
+    document.getElementById('expenseForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const parsed = evaluateAmountExpression(amountInput.value.trim());
+      if (!parsed.ok) {
+        amountErrorMsg.textContent = parsed.error;
+        amountInput.focus();
+        return;
+      }
+
+      const note = document.getElementById('noteInput').value.trim();
+      const excludeHeatmap = excludeCheck.checked;
+
+      if (editingId) {
+        const target = state.records.find(r => r.id === editingId);
+        if (target) {
+          const refundMap = buildRefundMap();
+          const refInfo = refundMap.get(target.id);
+          const alreadyRefunded = refInfo ? refInfo.totalRefunded : 0;
+          if (parsed.value < alreadyRefunded - 0.001) {
+            showToast(`该笔已关联退款 ${formatMoney(alreadyRefunded)}，金额不可小于已退总额`, 'error');
+            amountInput.focus();
+            return;
+          }
+
+          target.amount = parsed.value;
+          target.nature = currentNature;
+          target.category = currentCategory;
+          target.note = note;
+          target.excludeHeatmap = excludeHeatmap;
+
+          // 同步更新关联退款的性质与分类
+          if (refInfo) {
+            refInfo.refunds.forEach(rf => {
+              rf.nature = currentNature;
+              rf.category = currentCategory;
+            });
+          }
+          // 校验全部通过后再动状态，避免校验失败却已清掉零消费标记
+          // 用记录自己的日期：跨午夜后 selectedDate 已经变成新一天，清错天会丢掉新天的打卡
+          if (!excludeHeatmap) removeNoSpend(target.date);
+        }
+        saveLedgerState(true);
+        resetFormAfterSubmit();
+        renderAll();
+        showToast('记录已更新', 'success');
+      } else {
+        state.records.push({
+          id: 'bl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          type: 'expense',
+          date: selectedDate,
+          amount: parsed.value,
+          nature: currentNature,
+          category: currentCategory,
+          note,
+          excludeHeatmap,
+          createdAt: Date.now()
+        });
+        if (!excludeHeatmap) removeNoSpend(selectedDate);
+        saveLedgerState(true);
+        resetFormAfterSubmit();
+        renderAll();
+        const cat = CAT_MAP[currentCategory] || CAT_MAP.other;
+        showToast(`已记录 ${NATURES[currentNature].short} · ${cat.name} ${formatMoney(parsed.value)}`, 'success');
+      }
+    });
+
+    document.getElementById('noSpendBtn').addEventListener('click', () => {
+      // 只阻挡“日常支出”；固定支出（房租/保险等）不影响零日常消费打卡
+      if (state.records.some(r => r.date === selectedDate && (r.type || 'expense') === 'expense' && !r.excludeHeatmap)) {
+        showToast('当天已有日常消费记录，清空后再打卡零消费', 'error');
+        return;
+      }
+      const idx = state.noSpendDates.indexOf(selectedDate);
+      if (idx !== -1) {
+        state.noSpendDates.splice(idx, 1);
+        saveLedgerState(true);
+        renderAll();
+        showToast('已取消零消费打卡');
+      } else {
+        state.noSpendDates.push(selectedDate);
+        saveLedgerState(true);
+        renderAll();
+        showToast('🎉 零消费打卡成功！', 'success');
+      }
+    });
+
+    function deleteRecord(id) {
+      const idx = state.records.findIndex(r => r.id === id);
+      if (idx === -1) return;
+      const target = state.records[idx];
+      if (editingId === id) cancelEditMode();
+
+      const linkedRefunds = (target.type || 'expense') === 'expense'
+        ? state.records.filter(r => r.type === 'refund' && r.refundOf === id)
+        : [];
+
+      const executeDelete = () => {
+        const removedBatch = [];
+        const idsToRemove = new Set([id, ...linkedRefunds.map(r => r.id)]);
+        state.records = state.records.filter(r => {
+          if (idsToRemove.has(r.id)) {
+            removedBatch.push(r);
+            return false;
+          }
+          return true;
+        });
+
+        undoStack.push({ records: removedBatch });
+        saveLedgerState(true);
+        renderAll();
+        if (searchModal.classList.contains('open')) renderSearchResults();
+
+        const msg = removedBatch.length > 1
+          ? `已删除原单及 ${removedBatch.length - 1} 笔关联退款（可撤销）`
+          : `已删除（可撤销 ${undoStack.length} 步）`;
+        showToast(msg, 'default', true);
+      };
+
+      if (linkedRefunds.length > 0) {
+        openConfirm(
+          '删除含关联退款的支出',
+          `该笔支出已关联 ${linkedRefunds.length} 笔退款记录，删除将一并移除这些关联退款（删除后可点击撤销整体恢复）。确定删除吗？`,
+          executeDelete,
+          '确认删除',
+          true
+        );
+      } else {
+        executeDelete();
+      }
+    }
+
+    // =========================================
+    // 12.5 快捷搜账弹窗 & 关联退款弹窗
+    // =========================================
+    function jumpToDate(dateStr) {
+      if (!isValidCalendarDate(dateStr)) return;
+      const obj = parseDateStr(dateStr);
+      selectedDate = dateStr;
+      viewYear = obj.y;
+      viewMonth = obj.m;
+      if (editingId !== null) cancelEditMode();
+      closeAllModals();
+      renderAll();
+    }
+
+    function openRefundModal(expenseId) {
+      const orig = state.records.find(r => r.id === expenseId && (r.type || 'expense') === 'expense');
+      if (!orig) return;
+
+      const refundMap = buildRefundMap();
+      const refInfo = refundMap.get(orig.id);
+      const alreadyRefunded = refInfo ? refInfo.totalRefunded : 0;
+      const remaining = Math.round((orig.amount - alreadyRefunded) * 100) / 100;
+      if (remaining <= 0) {
+        showToast('该笔支出已全额退款', 'error');
+        return;
+      }
+
+      refundTargetId = orig.id;
+      const cat = CAT_MAP[orig.category] || CAT_MAP.other;
+      const nat = NATURES[orig.nature] || NATURES.optimizable;
+
+      document.getElementById('refundOrigSummary').innerHTML = `
+        <div class="refund-orig-row">
+          <strong>${cat.emoji} ${cat.name} · ${nat.short}</strong>
+          <span class="num">${orig.date}</span>
+        </div>
+        ${orig.note ? `<div style="color:var(--text-muted)">备注：${escapeHtml(orig.note)}</div>` : ''}
+        <div class="refund-orig-row" style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border)">
+          <span>原金额 <strong class="num">${formatMoney(orig.amount)}</strong></span>
+          <span>已退 <strong class="num">${formatMoney(alreadyRefunded)}</strong></span>
+          <span style="color:var(--hm-nospend)">可退 <strong class="num">${formatMoney(remaining)}</strong></span>
+        </div>
+      `;
+
+      document.getElementById('refundAmountInput').value = String(remaining);
+      const todayStr = getTodayStr();
+      const dateInput = document.getElementById('refundDateInput');
+      dateInput.value = todayStr >= orig.date ? todayStr : orig.date;
+      dateInput.min = orig.date;
+      dateInput.max = todayStr >= orig.date ? todayStr : orig.date;
+      document.getElementById('refundNoteInput').value = '';
+
+      closeModal(searchModal);
+      openModal(refundModal, '#refundAmountInput');
+    }
+
+    document.getElementById('refundForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const orig = state.records.find(r => r.id === refundTargetId);
+      if (!orig) {
+        closeAllModals();
+        return;
+      }
+
+      const refundMap = buildRefundMap();
+      const refInfo = refundMap.get(orig.id);
+      const alreadyRefunded = refInfo ? refInfo.totalRefunded : 0;
+      const remaining = Math.round((orig.amount - alreadyRefunded) * 100) / 100;
+
+      const parsed = evaluateAmountExpression(document.getElementById('refundAmountInput').value.trim());
+      if (!parsed.ok) {
+        showToast(parsed.error, 'error');
+        return;
+      }
+      if (parsed.value > remaining + 0.001) {
+        showToast(`退款金额不能超过剩余可退金额 ${formatMoney(remaining)}`, 'error');
+        return;
+      }
+
+      const refundDate = document.getElementById('refundDateInput').value;
+      if (!isValidCalendarDate(refundDate)) {
+        showToast('请选择有效的退款到账日期', 'error');
+        return;
+      }
+      if (refundDate < orig.date) {
+        showToast(`到账日期不能早于原消费日期 (${orig.date})`, 'error');
+        return;
+      }
+      if (refundDate > getTodayStr()) {
+        showToast('到账日期不能晚于今天', 'error');
+        return;
+      }
+
+      const note = document.getElementById('refundNoteInput').value.trim();
+
+      state.records.push({
+        id: 'rf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type: 'refund',
+        refundOf: orig.id,
+        date: refundDate,
+        amount: parsed.value,
+        nature: orig.nature,
+        category: orig.category,
+        excludeHeatmap: true,
+        note,
+        createdAt: Date.now()
+      });
+
+      saveLedgerState(true);
+      closeAllModals();
+      renderAll();
+      showToast(`已登记退款 -${formatMoney(parsed.value)}（到账日 ${refundDate}）`, 'success');
+    });
+
+    function renderSearchResults() {
+      const q = document.getElementById('searchQueryInput').value.trim().toLowerCase();
+      const refundMap = buildRefundMap();
+      const recordById = new Map(state.records.map(r => [r.id, r]));
+
+      let list = state.records.slice().sort((a, b) => {
+        if (b.date !== a.date) return b.date.localeCompare(a.date);
+        return b.createdAt - a.createdAt;
+      });
+
+      list = list.filter(r => {
+        const isRefund = r.type === 'refund';
+        const refInfo = !isRefund ? refundMap.get(r.id) : null;
+        const refundedAmt = refInfo ? refInfo.totalRefunded : 0;
+
+        if (searchFilter === 'refundable' && (isRefund || r.amount - refundedAmt <= 0)) return false;
+        if (searchFilter === 'hasRefund' && (isRefund || refundedAmt <= 0)) return false;
+        if (searchFilter === 'refunds' && !isRefund) return false;
+
+        if (!q) return true;
+        const cat = CAT_MAP[r.category] || CAT_MAP.other;
+        const nat = NATURES[r.nature] || NATURES.optimizable;
+        const hay = `${r.date} ${r.amount} ${cat.name} ${nat.label} ${r.note || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const totalMatched = list.length;
+      const MAX_RESULTS = 200;
+      if (!q && list.length > 20) {
+        list = list.slice(0, 20);
+        document.getElementById('searchSummaryNote').textContent = `默认展示最近 20 笔（共 ${totalMatched} 笔，输入关键词可全量检索）`;
+      } else if (list.length > MAX_RESULTS) {
+        list = list.slice(0, MAX_RESULTS);
+        document.getElementById('searchSummaryNote').textContent = `共 ${totalMatched} 笔，已显示前 ${MAX_RESULTS} 笔，请补充关键词缩小范围`;
+      } else {
+        document.getElementById('searchSummaryNote').textContent = `共找到 ${totalMatched} 笔记录`;
+      }
+
+      const container = document.getElementById('searchResultsList');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="empty-state">未找到匹配的账单记录</div>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      list.forEach(item => {
+        const cat = CAT_MAP[item.category] || CAT_MAP.other;
+        const nat = NATURES[item.nature] || NATURES.optimizable;
+        const isRefund = item.type === 'refund';
+        const div = document.createElement('div');
+        div.className = `search-item ${isRefund ? 'is-refund' : ''}`;
+
+        if (isRefund) {
+          const orig = item.refundOf ? recordById.get(item.refundOf) : null;
+          div.innerHTML = `
+            <div class="search-item-top">
+              <div class="exp-title-row">
+                <span>↩️ ${cat.name}</span>
+                <span class="refund-badge">退款到账</span>
+                <span class="tier-badge ${item.nature}">${nat.short}</span>
+              </div>
+              <strong class="num" style="color:var(--hm-nospend)">-${formatMoney(item.amount)}</strong>
+            </div>
+            <div class="search-item-bottom">
+              <span>${item.date}${orig ? ' · 原单 ' + orig.date : ''}${item.note ? ' · ' + escapeHtml(item.note) : ''}</span>
+              <div class="search-item-acts">
+                <button type="button" class="mini-act-btn del">删除</button>
+              </div>
+            </div>
+          `;
+          div.querySelector('.del').addEventListener('click', () => deleteRecord(item.id));
+        } else {
+          const refInfo = refundMap.get(item.id);
+          const refundedAmt = refInfo ? refInfo.totalRefunded : 0;
+          const remaining = Math.round((item.amount - refundedAmt) * 100) / 100;
+          const refTag = refundedAmt > 0
+            ? `<span class="refund-badge">${remaining <= 0 ? '已全额退款' : '已退 ' + formatMoney(refundedAmt)}</span>`
+            : '';
+
+          div.innerHTML = `
+            <div class="search-item-top">
+              <div class="exp-title-row">
+                <span>${cat.emoji} ${cat.name}</span>
+                <span class="tier-badge ${item.nature}">${nat.short}</span>
+                ${refTag}
+              </div>
+              <strong class="num">${formatMoney(item.amount)}</strong>
+            </div>
+            <div class="search-item-bottom">
+              <span>${item.date}${item.note ? ' · ' + escapeHtml(item.note) : ''}</span>
+              <div class="search-item-acts">
+                ${remaining > 0 ? '<button type="button" class="mini-act-btn refund">退款</button>' : ''}
+                <button type="button" class="mini-act-btn locate">定位当日</button>
+              </div>
+            </div>
+          `;
+          const refBtn = div.querySelector('.refund');
+          if (refBtn) refBtn.addEventListener('click', () => openRefundModal(item.id));
+          div.querySelector('.locate').addEventListener('click', () => jumpToDate(item.date));
+        }
+
+        container.appendChild(div);
+      });
+    }
+
+    document.getElementById('openSearchBtn').addEventListener('click', () => {
+      document.getElementById('searchQueryInput').value = '';
+      searchFilter = 'all';
+      document.querySelectorAll('.filter-pill').forEach(b => b.classList.toggle('active', b.dataset.sfilter === 'all'));
+      renderSearchResults();
+      openModal(searchModal, '#searchQueryInput');
+    });
+
+    let searchInputTimer = null;
+    document.getElementById('searchQueryInput').addEventListener('input', () => {
+      if (searchInputTimer) clearTimeout(searchInputTimer);
+      searchInputTimer = setTimeout(renderSearchResults, 120);
+    });
+
+    document.querySelectorAll('.filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        searchFilter = btn.dataset.sfilter;
+        document.querySelectorAll('.filter-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderSearchResults();
+      });
+    });
+
+    // 导航与 Tabs
+    function jumpToToday() {
+      const todayStr = getTodayStr();
+      const tObj = parseDateStr(todayStr);
+      selectedDate = todayStr;
+      viewYear = tObj.y;
+      viewMonth = tObj.m;
+      if (editingId !== null) cancelEditMode();
+      renderAll();
+    }
+
+    document.getElementById('backTodayBtn').addEventListener('click', jumpToToday);
+    document.getElementById('currMonthBtn').addEventListener('click', jumpToToday);
+
+    document.getElementById('prevMonthBtn').addEventListener('click', () => {
+      viewMonth--;
+      if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+      renderAll();
+    });
+
+    document.getElementById('nextMonthBtn').addEventListener('click', () => {
+      viewMonth++;
+      if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+      renderAll();
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-selected', String(isAct));
+          b.setAttribute('tabindex', isAct ? '0' : '-1');
+        });
+        document.getElementById('panelDetails').classList.toggle('active', activeTab === 'details');
+        document.getElementById('panelReview').classList.toggle('active', activeTab === 'review');
+      });
+    });
+
+    // Tab 键位：左右方向键在页签间切换，符合 ARIA tabs 惯例
+    const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+    tabButtons.forEach((btn, idx) => {
+      btn.addEventListener('keydown', (e) => {
+        let nextIdx = null;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+        if (nextIdx === null) return;
+        e.preventDefault();
+        tabButtons[nextIdx].focus();
+        tabButtons[nextIdx].click();
+      });
+    });
+
+    document.querySelectorAll('.tier-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const f = card.dataset.filter;
+        reviewFilter = (reviewFilter === f) ? 'all' : f;
+        renderReview(buildRecordMap());
+      });
+    });
+
+    document.getElementById('resetFilterBtn').addEventListener('click', () => {
+      reviewFilter = 'all';
+      renderReview(buildRecordMap());
+    });
+
+    // =========================================
+    // 12.5 月度预算（按月手动填写，不设默认值）
+    // =========================================
+    const monthBudgetInput = document.getElementById('inputMonthBudget');
+    let budgetEditYear = null;
+    let budgetEditMonth = null;
+
+    function currentBudgetMonthKey() {
+      return monthKeyOf(budgetEditYear, budgetEditMonth);
+    }
+
+    function updateBudgetPerDayHint() {
+      const hint = document.getElementById('budgetPerDayHint');
+      if (!hint) return;
+      const val = Number(monthBudgetInput.value);
+      if (!Number.isFinite(val) || val <= 0) {
+        hint.textContent = '填写后会按当月天数自动换算每日基准';
+        return;
+      }
+      const days = new Date(budgetEditYear, budgetEditMonth, 0).getDate();
+      hint.textContent = `${budgetEditMonth}月共 ${days} 天，折算日基准约 ${formatMoney(val / days)}`;
+    }
+
+    // y/m 省略时默认取「热力图当前查看的月份」；首页预算卡则显式传当前月
+    function openBudgetModal(y, m) {
+      budgetEditYear = y || viewYear;
+      budgetEditMonth = m || viewMonth;
+      const key = currentBudgetMonthKey();
+      const existing = state.budgets && state.budgets[key];
+      document.getElementById('budgetMonthLabel').textContent = `${budgetEditYear}年${budgetEditMonth}月`;
+      document.getElementById('budgetInputLabel').textContent = `${budgetEditMonth}月日常预算（元）`;
+      document.getElementById('clearMonthBudgetBtn').textContent = `清除 ${budgetEditMonth}月预算`;
+      monthBudgetInput.value = existing ? String(existing) : '';
+      document.getElementById('clearMonthBudgetBtn').style.display = existing ? 'block' : 'none';
+
+      // 没填过的月份，可以一键沿用上月金额
+      const reuseBtn = document.getElementById('reusePrevBudgetBtn');
+      const prevY = budgetEditMonth === 1 ? budgetEditYear - 1 : budgetEditYear;
+      const prevM = budgetEditMonth === 1 ? 12 : budgetEditMonth - 1;
+      const prevBudget = state.budgets && state.budgets[monthKeyOf(prevY, prevM)];
+      if (!existing && prevBudget) {
+        reuseBtn.textContent = `沿用 ${prevM}月预算 ¥${prevBudget.toLocaleString('zh-CN')}`;
+        reuseBtn.style.display = 'block';
+        reuseBtn.onclick = () => {
+          monthBudgetInput.value = String(prevBudget);
+          updateBudgetPerDayHint();
+        };
+      } else {
+        reuseBtn.style.display = 'none';
+        reuseBtn.onclick = null;
+      }
+
+      updateBudgetPerDayHint();
+      openModal(settingsModal, '#inputMonthBudget');
+    }
+
+    document.getElementById('openSettingsBtn').addEventListener('click', () => openBudgetModal());
+    document.getElementById('dashBudgetCard').addEventListener('click', () => {
+      const t = parseDateStr(getTodayStr());
+      openBudgetModal(t.y, t.m);
+    });
+
+    monthBudgetInput.addEventListener('input', updateBudgetPerDayHint);
+
+    // 用 form 包裹：输入框里按回车 / 手机键盘「完成」也能保存
+    document.getElementById('budgetForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = monthBudgetInput.value.trim();
+      const val = Number(raw);
+      if (!raw || !Number.isFinite(val) || val <= 0) {
+        showToast('请输入大于 0 的预算金额', 'error');
+        monthBudgetInput.focus();
+        return;
+      }
+      if (val > MAX_AMOUNT) {
+        showToast(`预算金额不能超过 ${formatMoney(MAX_AMOUNT)}`, 'error');
+        return;
+      }
+      state.budgets[currentBudgetMonthKey()] = Math.round(val * 100) / 100;
+      saveLedgerState(true);
+      closeModal(settingsModal);
+      renderAll();
+      showToast(`${budgetEditMonth}月预算已保存`, 'success');
+    });
+
+    document.getElementById('clearMonthBudgetBtn').addEventListener('click', () => {
+      const key = currentBudgetMonthKey();
+      if (!state.budgets[key]) {
+        showToast(`${budgetEditMonth}月还没有设置预算`, 'error');
+        return;
+      }
+      openConfirm(
+        `清除 ${budgetEditYear}年${budgetEditMonth}月预算`,
+        `将删除 ${budgetEditYear}年${budgetEditMonth}月 的预算设置，已有的账单不会受影响。确定清除吗？`,
+        () => {
+          delete state.budgets[key];
+          saveLedgerState(true);
+          closeModal(settingsModal);
+          renderAll();
+          showToast(`已清除 ${budgetEditYear}年${budgetEditMonth}月预算`, 'success');
+        },
+        '确认清除',
+        true
+      );
+    });
+
+    document.getElementById('confirmOkBtn').addEventListener('click', () => {
+      const cb = confirmCallback;
+      // 只关闭确认框本身：若它是由搜账弹窗里触发的，取消/确认后都应回到搜账，而不是一起关掉
+      closeModal(confirmModal);
+      if (typeof cb === 'function') cb();
+    });
+
+    // =========================================
+    // 13. 本地备份（严格隔离 Token）、CSV 与示例数据
+    // =========================================
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      // Safari 上立即 revoke 会取消下载，延后释放
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    function buildExportPayload() {
+      return {
+        app: 'Baseline',
+        schemaVersion: SCHEMA_VERSION,
+        appVersion: APP_VERSION,
+        exportedAt: new Date().toISOString(),
+        settings: state.settings,
+        budgets: state.budgets,
+        records: state.records,
+        noSpendDates: state.noSpendDates
+      };
+    }
+
+    function markExported() {
+      try { localStorage.setItem(LAST_EXPORT_KEY, String(Date.now())); } catch (e) {}
+      renderExportReminder();
+    }
+
+    // 覆盖本地数据（导入 / 云端拉取）前自动留一份快照，避免误操作后无法回退
+    function exportSnapshot(reason) {
+      // 新设备首次恢复时本机本来就是空的，没必要下载一份空快照
+      if (state.records.length === 0 && state.noSpendDates.length === 0) return;
+      try {
+        downloadFile(
+          JSON.stringify(buildExportPayload(), null, 2),
+          `baseline-snapshot-${reason}-${getTodayStr()}.json`,
+          'application/json'
+        );
+        markExported();
+      } catch (e) {}
+    }
+
+    function renderExportReminder() {
+      const box = document.getElementById('exportReminder');
+      const textEl = document.getElementById('exportReminderText');
+      if (!box || !textEl) return;
+
+      if (state.records.length === 0) {
+        box.classList.remove('warn');
+        textEl.textContent = '还没有记录，暂时无需备份';
+        return;
+      }
+
+      let last = 0;
+      try { last = Number(localStorage.getItem(LAST_EXPORT_KEY) || 0); } catch (e) { last = 0; }
+      const days = last > 0 ? Math.floor((Date.now() - last) / 86400000) : null;
+
+      if (days === null) {
+        box.classList.add('warn');
+        textEl.textContent = '从未导出备份：浏览器清理站点数据会丢失账本';
+      } else if (days >= EXPORT_REMIND_DAYS) {
+        box.classList.add('warn');
+        textEl.textContent = `已有 ${days} 天未导出备份，建议另存一份到网盘`;
+      } else {
+        box.classList.remove('warn');
+        textEl.textContent = `上次备份：${days === 0 ? '今天' : days + ' 天前'}（共 ${state.records.length} 笔）`;
+      }
+    }
+
+    // Excel 会把 = + - @ 开头的单元格当公式执行，导出前加单引号转义
+    function csvSafeNote(note) {
+      const text = String(note || '');
+      const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return guarded.replace(/"/g, '""');
+    }
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      downloadFile(JSON.stringify(buildExportPayload(), null, 2), `baseline-backup-${getTodayStr()}.json`, 'application/json');
+      markExported();
+      showToast('JSON 备份已导出（不含云端 Token）', 'success');
+    });
+
+    document.getElementById('exportReminderBtn').addEventListener('click', () => {
+      document.getElementById('exportJsonBtn').click();
+    });
+
+    // 账本读取失败时的兜底导出：原始字符串备份在 CORRUPT_BACKUP_KEY 里
+    function initCorruptRecovery() {
+      const exportBtn = document.getElementById('recoverCorruptBtn');
+      const clearBtn = document.getElementById('clearCorruptBtn');
+      if (!exportBtn) return;
+      let raw = null;
+      try { raw = localStorage.getItem(CORRUPT_BACKUP_KEY); } catch (e) { raw = null; }
+      exportBtn.style.display = raw ? '' : 'none';
+      if (clearBtn) clearBtn.style.display = raw ? '' : 'none';
+    }
+
+    document.getElementById('recoverCorruptBtn').addEventListener('click', () => {
+      let backup = null;
+      try { backup = JSON.parse(localStorage.getItem(CORRUPT_BACKUP_KEY) || 'null'); } catch (e) { backup = null; }
+      if (!backup || typeof backup.raw !== 'string') {
+        showToast('没有可导出的损坏备份', 'error');
+        return;
+      }
+      downloadFile(backup.raw, `baseline-corrupt-${getTodayStr()}.json`, 'application/json');
+      showToast('损坏账本的原始数据已导出', 'success');
+    });
+
+    document.getElementById('clearCorruptBtn').addEventListener('click', () => {
+      openConfirm(
+        '清除损坏账本备份',
+        '将删除本机保存的损坏账本原始数据。如果还没导出过，删除后就无法再取回了。确定清除吗？',
+        () => {
+          try { localStorage.removeItem(CORRUPT_BACKUP_KEY); } catch (e) {}
+          initCorruptRecovery();
+          showToast('已清除损坏账本备份', 'success');
+        },
+        '确认清除',
+        true
+      );
+    });
+
+    const jsonFileInput = document.getElementById('jsonFileInput');
+    document.getElementById('importJsonBtn').addEventListener('click', () => {
+      jsonFileInput.value = '';
+      jsonFileInput.click();
+    });
+
+    jsonFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        let parsed;
+        try {
+          parsed = JSON.parse(ev.target.result);
+        } catch (err) {
+          showToast('导入失败：不是有效的 JSON 文件', 'error');
+          return;
+        }
+
+        const res = validateAndSanitizeState(parsed);
+        if (!res.valid) {
+          showToast(`导入失败：${res.error}`, 'error');
+          return;
+        }
+
+        const skippedTotal = res.skippedRecords + res.skippedZeroDates;
+        const skipMsg = skippedTotal > 0 ? `\n（已自动过滤 ${skippedTotal} 条异常记录）` : '';
+
+        openConfirm(
+          '确认导入 JSON 备份',
+          `即将覆盖当前本地账本：\n• 有效消费记录：${res.state.records.length} 笔\n• 零消费打卡：${res.state.noSpendDates.length} 天${skipMsg}\n\n覆盖前会自动导出一份本机快照 JSON，确定继续吗？`,
+          () => {
+            exportSnapshot('before-import');
+            state = res.state;
+            undoStack = [];
+            cancelEditMode();
+            saveLedgerState(true);
+            renderAll();
+            showToast(`成功恢复 ${state.records.length} 笔账单`, 'success');
+          },
+          '确认覆盖',
+          true
+        );
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      if (state.records.length === 0) {
+        showToast('暂无可导出的消费记录', 'error');
+        return;
+      }
+      const recordById = new Map(state.records.map(r => [r.id, r]));
+      const header = ['日期', '记录类型', '金额', '支出性质', '消费类型', '是否固定支出', '关联原单日期', '备注'];
+      const rows = state.records
+        .slice()
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map(r => {
+          const isRefund = r.type === 'refund';
+          const orig = isRefund && r.refundOf ? recordById.get(r.refundOf) : null;
+          return [
+            r.date,
+            isRefund ? '退款' : '支出',
+            isRefund ? (-r.amount).toFixed(2) : r.amount.toFixed(2),
+            (NATURES[r.nature] || NATURES.optimizable).label,
+            (CAT_MAP[r.category] || CAT_MAP.other).name,
+            r.excludeHeatmap ? '是' : '否',
+            orig ? orig.date : '',
+            `"${csvSafeNote(r.note)}"`
+          ].join(',');
+        });
+
+      downloadFile('\uFEFF' + [header.join(','), ...rows].join('\n'), `baseline-records-${getTodayStr()}.csv`, 'text/csv;charset=utf-8;');
+      markExported();
+      showToast('CSV 表格已导出', 'success');
+    });
+
+    function fillDemoData() {
+      const todayStr = getTodayStr();
+      const tObj = parseDateStr(todayStr);
+      const monthPrefix = `${tObj.y}-${String(tObj.m).padStart(2, '0')}-`;
+
+      // 会覆盖本月真实记录，先留一份快照；示例数据不上传云端
+      exportSnapshot('before-demo');
+
+      // 示例数据顺带给本月一个预算，方便观察热力图与进度条
+      if (!state.budgets) state.budgets = {};
+      state.budgets[monthKeyOf(tObj.y, tObj.m)] = 3000;
+
+      state.records = state.records.filter(r => !r.date.startsWith(monthPrefix));
+      state.noSpendDates = state.noSpendDates.filter(d => !d.startsWith(monthPrefix));
+
+      const samples = [
+        { nature: 'necessary',   cat: 'dining',        amt: 26,   note: '工作日午饭' },
+        { nature: 'necessary',   cat: 'transport',     amt: 8,    note: '地铁通勤' },
+        { nature: 'optimizable', cat: 'coffee',        amt: 19.9, note: '生椰拿铁' },
+        { nature: 'optimizable', cat: 'milktea',       amt: 22,   note: '下午茶杨枝甘露' },
+        { nature: 'necessary',   cat: 'daily',         amt: 45,   note: '纸巾与洗护' },
+        { nature: 'unnecessary', cat: 'entertainment', amt: 138,  note: '周末电影+爆米花' },
+        { nature: 'unnecessary', cat: 'transport',     amt: 42,   note: '起晚了打车上班' }
+      ];
+
+      for (let d = 1; d <= tObj.d; d++) {
+        const dStr = formatDateStr(tObj.y, tObj.m, d);
+        if (d % 4 === 0 && d !== 1) {
+          state.noSpendDates.push(dStr);
+        } else if (d % 6 === 0) {
+          state.records.push({
+            id: 'demo_hi_' + d, type: 'expense', date: dStr, amount: 168, nature: 'unnecessary',
+            category: 'beauty', note: '冲动下单卫衣（团购/网购）', excludeHeatmap: false, createdAt: Date.now() - d * 1000
+          });
+        } else if (d % 5 === 0) {
+          state.records.push({
+            id: 'demo_w1_' + d, type: 'expense', date: dStr, amount: 88, nature: 'optimizable',
+            category: 'dining', note: '同事聚餐 AA', excludeHeatmap: false, createdAt: Date.now() - d * 1000
+          });
+          state.records.push({
+            id: 'demo_w2_' + d, type: 'expense', date: dStr, amount: 26, nature: 'optimizable',
+            category: 'milktea', note: '饭后奶茶', excludeHeatmap: false, createdAt: Date.now() - d * 500
+          });
+        } else {
+          const s = samples[d % samples.length];
+          state.records.push({
+            id: 'demo_n_' + d, type: 'expense', date: dStr, amount: s.amt, nature: s.nature,
+            category: s.cat, note: s.note, excludeHeatmap: false, createdAt: Date.now() - d * 1000
+          });
+        }
+      }
+
+      // 增加 1 笔真实的关联退款示例（前几天的一笔不必要支出在今天发生部分退款）
+      const demoRefundOrigDay = Math.max(1, tObj.d - 3);
+      const demoRefundOrigDate = formatDateStr(tObj.y, tObj.m, demoRefundOrigDay);
+      const origNsIdx = state.noSpendDates.indexOf(demoRefundOrigDate);
+      if (origNsIdx !== -1) state.noSpendDates.splice(origNsIdx, 1);
+
+      const origId = 'demo_refund_orig';
+      state.records.push({
+        id: origId, type: 'expense', date: demoRefundOrigDate,
+        amount: 99, nature: 'unnecessary', category: 'entertainment',
+        note: '刷到便宜团购券（2张）', excludeHeatmap: false, createdAt: Date.now() - 50000
+      });
+      state.records.push({
+        id: 'demo_refund_1', type: 'refund', refundOf: origId, date: todayStr,
+        amount: 49.5, nature: 'unnecessary', category: 'entertainment',
+        excludeHeatmap: true, note: '未核销退掉其中 1 张', createdAt: Date.now() - 1000
+      });
+
+      viewYear = tObj.y;
+      viewMonth = tObj.m;
+      selectedDate = todayStr;
+      saveLedgerState(false);
+      renderAll();
+      showToast('✨ 示例数据（含关联退款）已加载', 'success');
+    }
+
+    document.getElementById('loadDemoBtn').addEventListener('click', () => {
+      if (state.records.length > 0 || state.noSpendDates.length > 0) {
+        openConfirm(
+          '填入示例数据',
+          '将删除本月的真实记录、把本月预算改成 ¥3,000，再填入模拟数据。\n\n执行前会自动导出一份快照；示例数据只存在本机，不会上传到云端。确定继续？',
+          fillDemoData,
+          '填入示例',
+          false
+        );
+      } else {
+        fillDemoData();
+      }
+    });
+
+    // =========================================
+    // 14. 多标签页同步、全局容错与启动初始化
+    // =========================================
+    // 另一个标签页改了账本：以最新写入为准重绘，避免两个窗口各自显示旧数据后互相覆盖
+    window.addEventListener('storage', (e) => {
+      if (e.key !== LEDGER_KEY) return;
+      if (!e.newValue) { state = getDefaultState(); renderAll(); return; }
+      try {
+        const res = validateAndSanitizeState(JSON.parse(e.newValue));
+        if (!res.valid) return;
+        if (editingId !== null) cancelEditMode();
+        state = res.state;
+        undoStack = [];
+        renderAll();
+        showToast('另一个标签页更新了账本，已同步显示', 'default');
+      } catch (err) {}
+    });
+
+    // 任何未捕获异常都不该表现为“点了没反应”
+    window.addEventListener('error', (e) => {
+      const msg = e && e.message ? String(e.message) : '';
+      // 资源加载失败没有 message；ResizeObserver / 跨域 Script error 属于噪音，不打扰用户
+      if (!msg || /ResizeObserver|Script error/i.test(msg)) return;
+      console.error('[Baseline] 未捕获异常：', msg);
+      showToast('操作出现异常，已跳过本次操作', 'error');
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      console.error('[Baseline] 未处理的 Promise 异常：', e.reason);
+    });
+
+    injectAppleTouchIcon();
+    registerServiceWorkerSafely();
+    applyTheme(themePref);
+    initCategoryGrid();
+    initCorruptRecovery();
+    renderAll();
+
+    // 启动补传：上次离线残留的待上传变更，不能只依赖 online 事件
+    if (syncCfg.token && syncCfg.autoSync && syncCfg.pendingPush && navigator.onLine) {
+      setTimeout(() => { pushToGist({ silent: true }); }, 1500);
+    }
+
+    if (corruptBackupFound && initialSkippedNotice > 0) {
+      showToast(`启动自检：跳过 ${initialSkippedNotice} 条异常记录，原始数据已备份，可在「本地备份与工具」导出`, 'error');
+    } else if (corruptBackupFound) {
+      showToast('本地账本读取异常，原始数据已备份，可在「本地备份与工具」导出', 'error');
+    } else if (initialSkippedNotice > 0) {
+      showToast(`启动自检：已自动跳过 ${initialSkippedNotice} 条损坏的本地记录`, 'error');
+    }
+  })();
+</script>
+</body>
+</html>
